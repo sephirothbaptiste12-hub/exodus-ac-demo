@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'">
+  <meta name="description" content="Guest-only interactive demo of A.C, the deterministic cognitive loop inside EXODUS. Feed it a moment and watch it route, parse, remember, and block external actions.">
+  <title>EXODUS · A.C guest demo</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#moment-text">Skip to the moment input</a>
+
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="EXODUS A.C guest demo home">
+      <span class="brand-mark" aria-hidden="true">E</span>
+      <span class="brand-text">
+        <span class="brand-name">EXODUS</span>
+        <span class="brand-sub">A.C guest demo</span>
+      </span>
+    </a>
+    <span class="guest-badge"><span class="guest-dot" aria-hidden="true"></span>Guest sandbox · may_act = false</span>
+  </header>
+
+  <main class="shell">
+    <section class="hero" aria-labelledby="hero-title">
+      <p class="eyebrow">A.C inside EXODUS · interactive guest demo</p>
+      <h1 id="hero-title">Feed a moment.<br><span>Watch A.C think, remember, and hold the line.</span></h1>
+      <p class="lede">A.C reads a moment through five attention layers, chooses a depth, builds and parses a sentence, stores what it learns in memory, and records external asks without ever executing them.</p>
+      <ul class="hero-points" aria-label="Demo properties">
+        <li>Runs entirely in your browser</li>
+        <li>Nothing is sent anywhere</li>
+        <li>Guest-only, with no founder controls</li>
+      </ul>
+    </section>
+
+    <section class="workbench" aria-label="A.C workbench">
+      <article class="panel input-panel">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">01 · Input</p>
+            <h2>Give A.C a moment</h2>
+          </div>
+          <span class="tick-counter" id="tick-counter">Tick 0 / 80</span>
+        </div>
+
+        <div class="preset-row" role="group" aria-label="Example moments">
+          <button class="preset" type="button" data-preset="founder">Founder ask</button>
+          <button class="preset" type="button" data-preset="warm">Warm lead + email</button>
+          <button class="preset" type="button" data-preset="quiet">Quiet log</button>
+          <button class="preset" type="button" data-preset="alias">Alias memory</button>
+        </div>
+
+        <form id="moment-form" novalidate>
+          <div class="field">
+            <div class="label-row">
+              <label for="moment-text">What happened?</label>
+              <span class="char-count" id="char-count">0 / 600</span>
+            </div>
+            <textarea id="moment-text" name="text" rows="4" maxlength="600" placeholder="e.g. the founder asks for Acme Corp quiet today" autocomplete="off" spellcheck="true" required></textarea>
+            <p class="field-hint">Plain words work best. A.C recognises a small vocabulary for subjects, verbs, descriptors, and adverbs.</p>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="kind">Kind</label>
+              <select id="kind" name="kind">
+                <option value="note">Note</option>
+                <option value="request" selected>Request</option>
+                <option value="task">Task</option>
+                <option value="report">Report</option>
+                <option value="offer">Offer</option>
+                <option value="decision">Decision</option>
+                <option value="reminder">Reminder</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="source">Source</label>
+              <select id="source" name="source">
+                <option value="system">System</option>
+                <option value="founder" selected>Founder</option>
+                <option value="customer">Customer</option>
+                <option value="room">Room</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="labels">Entity labels <span class="optional">optional · up to 4</span></label>
+            <input id="labels" name="labels" type="text" maxlength="240" placeholder="Acme Corp, invoice 42" autocomplete="off">
+            <p class="field-hint">Spelling variants such as <code>Acme Corp</code>, <code>acme-corp</code>, and <code>ACME_CORP</code> land on the same memory key.</p>
+          </div>
+
+          <div class="grid-2 sliders">
+            <div class="field">
+              <div class="label-row">
+                <label for="urgency">Urgency</label>
+                <output id="urgency-out" for="urgency">50%</output>
+              </div>
+              <input id="urgency" name="urgency" type="range" min="0" max="100" step="1" value="50">
+            </div>
+            <div class="field">
+              <div class="label-row">
+                <label for="importance">Importance</label>
+                <output id="importance-out" for="importance">60%</output>
+              </div>
+              <input id="importance" name="importance" type="range" min="0" max="100" step="1" value="60">
+            </div>
+          </div>
+
+          <div class="check-row">
+            <label class="check"><input id="goal-relevant" name="goal_relevant" type="checkbox" checked><span>Goal-relevant</span></label>
+            <label class="check"><input id="unresolved" name="unresolved" type="checkbox"><span>Unresolved</span></label>
+          </div>
+
+          <p class="form-error" id="form-error" role="alert" hidden></p>
+
+          <div class="button-row">
+            <button class="btn btn-primary" id="run-btn" type="submit">
+              <span>Run A.C tick</span>
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="btn btn-ghost" id="reset-btn" type="button">Reset session</button>
+          </div>
+        </form>
+      </article>
+
+      <article class="panel result-panel" aria-labelledby="result-title">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">02 · Tick result</p>
+            <h2 id="result-title">What A.C did</h2>
+          </div>
+          <span class="status-chip" id="status-chip">Waiting for a moment</span>
+        </div>
+
+        <div class="result-empty" id="result-empty">
+          <div class="orbit" aria-hidden="true">
+            <span class="orbit-ring ring-a"></span>
+            <span class="orbit-ring ring-b"></span>
+            <span class="orbit-core">A.C</span>
+            <span class="orbit-dot dot-a"></span>
+            <span class="orbit-dot dot-b"></span>
+            <span class="orbit-dot dot-c"></span>
+          </div>
+          <h3>No tick yet</h3>
+          <p>Choose an example or write your own moment, then run the tick. You will see the depth decision, the sentence A.C builds, the five VENTRA layers, and the memory record it writes.</p>
+          <p class="empty-note">Try a request that says <strong>send</strong>, <strong>publish</strong>, or <strong>pay</strong> to see the external-action guard.</p>
+        </div>
+
+        <div class="result-live" id="result-live" hidden>
+          <div class="result-banner">
+            <div class="result-banner-main">
+              <span class="tick-label" id="result-tick">Tick 1</span>
+              <span class="depth-badge" id="depth-badge" data-depth="0">Depth 0</span>
+              <span class="emotion-badge" id="emotion-badge">calm</span>
+            </div>
+            <code class="may-act">may_act = false</code>
+          </div>
+
+          <div class="sentence-card">
+            <span class="sentence-label">Sentence built by REVERIE → LANGUAGE</span>
+            <blockquote id="sentence">—</blockquote>
+            <p class="sentence-meta" id="sentence-meta"></p>
+          </div>
+
+          <div class="blocked-note" id="blocked-note" hidden>
+            <span class="blocked-icon" aria-hidden="true">!</span>
+            <div>
+              <strong>External ask recorded — not executed.</strong>
+              <p>A.C saw an action word. It wrote the ask into its memory so it can be reviewed, but it has no power to send, publish, pay, delete, or contact anyone.</p>
+            </div>
+          </div>
+
+          <div class="result-grid">
+            <section class="sub-card" aria-labelledby="ventra-title">
+              <h3 id="ventra-title">VENTRA attention layers</h3>
+              <div class="ventra-list" id="ventra-bars"></div>
+              <p class="sub-note" id="gate-note"></p>
+            </section>
+            <section class="sub-card" aria-labelledby="trace-title">
+              <h3 id="trace-title">Tick trace</h3>
+              <dl class="trace-list" id="trace-list"></dl>
+              <div class="stat-strip" aria-label="Session totals">
+                <div><span>Ticks</span><strong id="stat-ticks">0</strong></div>
+                <div><span>Records</span><strong id="stat-records">0</strong></div>
+                <div><span>Entities</span><strong id="stat-entities">0</strong></div>
+                <div><span>Sentences</span><strong id="stat-sentences">0</strong></div>
+                <div><span>Blocked</span><strong id="stat-blocked">0</strong></div>
+                <div><span>Faults</span><strong id="stat-faults">0</strong></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="section-block" aria-labelledby="seats-title">
+      <div class="section-head">
+        <div>
+          <p class="kicker">03 · The seat grid</p>
+          <h2 id="seats-title">Twenty seats, four systems, five levels</h2>
+        </div>
+        <p class="section-lede">Every tick, all 20 seats run against the live state. Each card shows the value that seat returned for the latest tick.</p>
+      </div>
+      <div class="seats-legend" aria-hidden="true">
+        <span><i class="legend-dot nerva"></i>NERVA</span>
+        <span><i class="legend-dot emota"></i>EMOTA</span>
+        <span><i class="legend-dot orga"></i>ORGA</span>
+        <span><i class="legend-dot binding"></i>BINDING</span>
+      </div>
+      <div class="seats-grid" id="seats-grid"></div>
+    </section>
+
+    <section class="section-block" aria-labelledby="inside-title">
+      <div class="section-head">
+        <div>
+          <p class="kicker">04 · Memory and stations</p>
+          <h2 id="inside-title">Inside the loop</h2>
+        </div>
+        <p class="section-lede">A.C keeps an append-only record of every tick, merges aliases into one meaning key, and updates its station models on each pass.</p>
+      </div>
+
+      <div class="inside-grid">
+        <article class="panel small-panel">
+          <div class="panel-head compact">
+            <div>
+              <p class="kicker">Stations</p>
+              <h3>State of the loop</h3>
+            </div>
+          </div>
+          <div class="stations-grid" id="stations-grid"></div>
+        </article>
+
+        <article class="panel small-panel">
+          <div class="panel-head compact">
+            <div>
+              <p class="kicker">SEMA · meaning store</p>
+              <h3>Entity memory</h3>
+            </div>
+          </div>
+          <div class="sema-list" id="sema-list"></div>
+          <form id="recall-form" class="recall-form" novalidate>
+            <label for="recall-input">Test alias recall</label>
+            <div class="recall-row">
+              <input id="recall-input" type="text" maxlength="60" placeholder="ACME CORP" autocomplete="off">
+              <button class="btn btn-small" type="submit">Recall</button>
+            </div>
+            <p class="recall-result" id="recall-result" role="status">Enter any spelling of a label you gave A.C.</p>
+          </form>
+        </article>
+
+        <article class="panel small-panel">
+          <div class="panel-head compact">
+            <div>
+              <p class="kicker">MEMORA · ledger</p>
+              <h3>Recent records</h3>
+            </div>
+          </div>
+          <div class="memora-list" id="memora-list"></div>
+        </article>
+
+        <article class="panel small-panel">
+          <div class="panel-head compact">
+            <div>
+              <p class="kicker">History</p>
+              <h3>This session</h3>
+            </div>
+          </div>
+          <div class="history-list" id="history-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="honesty panel" aria-labelledby="honesty-title">
+      <div>
+        <p class="kicker">Read this first</p>
+        <h2 id="honesty-title">What this demo is — and what it is not</h2>
+      </div>
+      <div class="honesty-grid">
+        <div>
+          <h3>A working browser port</h3>
+          <p>This page mirrors the A.C tick: VENTRA scoring, the NAVI GATE depth decision, REVERIE sentence building, LANGUAGE parsing, SEMA alias resolution, MEMORA records, all 20 seats, and the station models. It is deterministic and offline.</p>
+        </div>
+        <div>
+          <h3>Guest-only by design</h3>
+          <p>There are no founder controls, no connection to live EXODUS data, no accounts, and no network requests. External asks are recorded and blocked. Refreshing the page starts a fresh session.</p>
+        </div>
+        <div>
+          <h3>Honest about the evidence</h3>
+          <p>In ten offline conformance trials, A.C matched a simple normalised-key heuristic and beat an exact-string one. No commercial LLM was called. This is not a claim that A.C beats any market model, and it is not a claim that the system is conscious.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>EXODUS · A.C guest demo</p>
+    <p>Deterministic sandbox · <code>may_act = false</code> · nothing leaves this page</p>
+  </footer>
+
+  <noscript>
+    <div class="noscript">This demo needs JavaScript to run the A.C engine in your browser.</div>
+  </noscript>
+</body>
+</html>
