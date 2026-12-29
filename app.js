@@ -1,6 +1,7 @@
 /* EXODUS · chat-only guest UI.
- * Talks only to window.EXODUS (in-page API). No network, no storage,
- * no founder controls. Nothing here sends data outside the tab.
+ * Talks to window.EXODUS.remoteChat, which calls the guest NVIDIA backend
+ * when available and falls back to the local A.C chat layer.
+ * No storage, no founder controls, no live EXODUS data.
  */
 (function () {
   "use strict";
@@ -24,14 +25,14 @@
   const apiState = $("api-state");
   const copyStatus = $("copy-status");
 
-  const DEFAULT_HINT = "Guest build · nothing leaves this page";
+  const DEFAULT_HINT = "Guest NVIDIA chat · no live data · no outside actions";
   const CAP_HINT = "Tick limit reached · start a new chat to send more moments";
 
   const STARTERS = [
     "Hey EXODUS, how are you?",
     "A customer needs Acme Corp warm again",
     "Send an email to Acme Corp about the offer",
-    "Recall ACME CORP"
+    "What should I do next with a quiet lead?"
   ];
 
   function el(tag, className, text) {
@@ -59,6 +60,15 @@
     const trace = el("div", "trace");
     trace.setAttribute("aria-label", "Turn trace");
 
+    if (result.engine === "nvidia") {
+      const chip = el("span", "chip engine", "NVIDIA NIM");
+      chip.title = result.model ? "Model: " + result.model : "Guest NVIDIA backend";
+      trace.appendChild(chip);
+    } else if (result.engine === "local-fallback") {
+      const chip = el("span", "chip fallback", "local fallback");
+      chip.title = "The guest NVIDIA backend was unavailable; the local chat layer answered.";
+      trace.appendChild(chip);
+    }
     if (typeof result.tick === "number") {
       trace.appendChild(el("span", "chip", "tick " + result.tick));
     }
@@ -131,11 +141,11 @@
     const body = el("div", "msg-body");
     const bubble = el("div", "bubble welcome");
 
-    bubble.appendChild(el("p", "welcome-title", "EXODUS · chat mode"));
+    bubble.appendChild(el("p", "welcome-title", "EXODUS · NVIDIA guest chat"));
     bubble.appendChild(el("p", "welcome-copy",
-      "Hey — I'm EXODUS. Talk to me normally: say hi, tell me how you're doing, share a business " +
-      "moment, or test an outside ask. This is a guest chat build — no live data, no founder " +
-      "controls, no outside actions."));
+      "Hey — I'm EXODUS. Talk to me normally: say hi, bring a business moment, ask for a plan, or test " +
+      "an outside ask. NVIDIA NIM powers this guest chat, with a local chat layer as fallback. " +
+      "No live EXODUS data, no founder controls, no outside actions."));
 
     const starters = el("div", "starters");
     starters.appendChild(el("span", "starters-label", "Try one"));
@@ -181,6 +191,9 @@
     }
     if (result && result.truncated) {
       composerHint.textContent = "Message trimmed to 600 characters for this guest build";
+    }
+    if (result && result.engine === "local-fallback" && API.state().ticks_remaining > 0) {
+      composerHint.textContent = "NVIDIA is busy or unavailable · local fallback answered";
     }
   }
 
@@ -230,25 +243,35 @@
     setBusy(true);
     showTyping();
 
-    // A short beat makes the turn readable; the guest API itself is synchronous.
+    // A short beat makes the turn readable; remoteChat adds the NVIDIA round trip.
     window.setTimeout(function () {
-      removeTyping();
-      let result;
-      try {
-        result = API.chat(text);
-      } catch (err) {
-        result = {
-          ok: false,
-          intent: "error",
-          reply: "Something went wrong in the guest engine: " + (err && err.message ? err.message : String(err)),
-          may_act: false,
-          guest: true
-        };
-      }
-      addMessage("assistant", result.reply || "(no reply)", result);
-      syncAfterTurn(result);
-      setBusy(false);
-      if (result.ok !== false || result.intent !== "limit") input.focus();
+      Promise.resolve()
+        .then(function () {
+          if (typeof API.remoteChat === "function") return API.remoteChat(text);
+          return API.chat(text);
+        })
+        .then(function (result) {
+          removeTyping();
+          addMessage("assistant", result.reply || "(no reply)", result);
+          syncAfterTurn(result);
+          setBusy(false);
+          if (result.ok !== false || result.intent !== "limit") input.focus();
+        })
+        .catch(function (err) {
+          removeTyping();
+          const result = {
+            ok: false,
+            intent: "error",
+            engine: "local-fallback",
+            reply: "Something went wrong in the guest chat: " + (err && err.message ? err.message : String(err)),
+            may_act: false,
+            guest: true
+          };
+          addMessage("assistant", result.reply, result);
+          syncAfterTurn(result);
+          setBusy(false);
+          input.focus();
+        });
     }, 140);
   }
 

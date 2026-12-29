@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'">
-  <meta name="description" content="Guest-only EXODUS chat in chat mode: talk normally, test business moments, and call the in-page EXODUS API. No live data, no founder controls, no outside actions.">
-  <title>EXODUS · chat (guest)</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://laptop-u2pr2988.tail944cd4.ts.net:8443; form-action 'none'; base-uri 'none'; frame-ancestors 'none'">
+  <meta name="description" content="Guest-only EXODUS chat: NVIDIA NIM powers natural conversation, with A.C memory and trace, local fallback, and no live data or outside actions.">
+  <title>EXODUS · chat (guest NVIDIA)</title>
   <link rel="stylesheet" href="./style.css">
   <script src="./ac_engine.js" defer></script>
   <script src="./exodus.js" defer></script>
@@ -21,7 +21,7 @@
         <span class="brand-mark" aria-hidden="true">E</span>
         <span class="brand-text">
           <span class="brand-name">EXODUS</span>
-          <span class="brand-sub">chat · guest build</span>
+          <span class="brand-sub">chat · guest NVIDIA build</span>
         </span>
       </a>
       <div class="topbar-actions">
@@ -40,7 +40,7 @@
           <div class="presence">
             <span class="presence-dot" aria-hidden="true"></span>
             <span class="presence-name">EXODUS</span>
-            <span class="presence-note">chat mode · runs only in this page</span>
+            <span class="presence-note">chat mode · NVIDIA guest backend</span>
           </div>
           <span id="tick-counter" class="tick-counter" title="Guest session ticks">Tick 0 / 80</span>
         </div>
@@ -54,20 +54,20 @@
         <form id="composer-form" class="composer" novalidate>
           <label class="sr-only" for="composer-input">Message EXODUS</label>
           <div class="composer-box">
-            <textarea id="composer-input" name="message" rows="1" maxlength="600" placeholder="Tell EXODUS a moment, ask it to remember, or test an external ask..." autocomplete="off" spellcheck="true"></textarea>
+            <textarea id="composer-input" name="message" rows="1" maxlength="600" placeholder="Talk to EXODUS, bring a business moment, or test an outside ask..." autocomplete="off" spellcheck="true"></textarea>
             <button id="send-btn" class="send-btn" type="submit">
               <span class="send-label">Send</span>
               <span class="send-icon" aria-hidden="true">&#8593;</span>
             </button>
           </div>
           <div class="composer-foot">
-            <span id="composer-hint" class="composer-hint">Guest build · nothing leaves this page</span>
+            <span id="composer-hint" class="composer-hint">Guest NVIDIA chat · no live data · no outside actions</span>
             <span id="char-count" class="char-count">0 / 600</span>
           </div>
         </form>
       </section>
 
-      <p class="footnote">Guest-only demo · no live EXODUS data · no founder controls · <span class="mono">may_act = false</span></p>
+      <p class="footnote">Guest-only demo · NVIDIA guest backend · no live EXODUS data · no founder controls · <span class="mono">may_act = false</span></p>
     </main>
   </div>
 
@@ -82,9 +82,9 @@
     </div>
 
     <div class="api-body">
-      <p class="api-lede">Open DevTools on this page and call <code>window.EXODUS</code>. Every call stays in this tab: no network, no storage, no live EXODUS data.</p>
+      <p class="api-lede">Open DevTools on this page and call <code>window.EXODUS</code>. Chat turns use the guest NVIDIA backend when available; local A.C memory, recall, and fallback stay in this tab. No browser storage, no live EXODUS data.</p>
       <div class="api-limits" aria-label="Guest limits">
-        <span>v0.2-guest-chat</span><span>600 chars</span><span>80 ticks</span><span>may_act = false</span>
+        <span>v0.3-guest-nvidia</span><span>NVIDIA NIM</span><span>600 chars</span><span>80 ticks</span><span>may_act = false</span>
       </div>
 
       <section class="api-block" aria-labelledby="api-try-title">
@@ -99,7 +99,12 @@
         </div>
 
         <div class="snippet">
-          <div class="snippet-head"><span>Say hi in chat mode (no tick)</span><button class="copy-btn" type="button" data-copy-target="code-hi">Copy</button></div>
+          <div class="snippet-head"><span>Ask the NVIDIA guest brain (async)</span><button class="copy-btn" type="button" data-copy-target="code-remote">Copy</button></div>
+          <pre><code id="code-remote">EXODUS.remoteChat("Give me a follow-up plan for a quiet lead").then(console.log)</code></pre>
+        </div>
+
+        <div class="snippet">
+          <div class="snippet-head"><span>Local A.C reply + trace (no network)</span><button class="copy-btn" type="button" data-copy-target="code-hi">Copy</button></div>
           <pre><code id="code-hi">EXODUS.chat("Hey EXODUS, how are you?")</code></pre>
         </div>
 
@@ -124,7 +129,7 @@
         </div>
 
         <div class="snippet">
-          <div class="snippet-head"><span>Run several turns</span><button class="copy-btn" type="button" data-copy-target="code-batch">Copy</button></div>
+          <div class="snippet-head"><span>Run several local turns</span><button class="copy-btn" type="button" data-copy-target="code-batch">Copy</button></div>
           <pre><code id="code-batch">EXODUS.batch([
   "send an email to Acme Corp now",
   "the system notes a quiet routine log twice",
@@ -143,16 +148,17 @@ EXODUS.reset()</code></pre>
       <section class="api-block" aria-labelledby="api-methods-title">
         <h3 id="api-methods-title">Methods &amp; ops</h3>
         <ul class="api-list">
-          <li><code>chat(message, options?)</code><span>op <code>chat</code> — one guest turn; optional <code>{ include_state: true }</code></span></li>
+          <li><code>remoteChat(message, options?)</code><span>op <code>remote</code> / <code>ask</code> — async NVIDIA guest turn; falls back to the local reply if the backend is unavailable</span></li>
+          <li><code>chat(message, options?)</code><span>op <code>chat</code> — local A.C turn + fallback reply; optional <code>{ include_state: true }</code></span></li>
           <li><code>recall(label)</code><span>op <code>recall</code> — look up a label across spelling variants; no tick</span></li>
           <li><code>state()</code><span>op <code>state</code> — ticks, memory summary, SEMA, recent records, last reply</span></li>
           <li><code>history(limit?)</code><span>op <code>history</code> — latest records, 1–20</span></li>
           <li><code>reset()</code><span>op <code>reset</code> — fresh guest engine and chat session</span></li>
-          <li><code>batch(messages)</code><span>op <code>batch</code> — run an array of messages in order</span></li>
-          <li><code>handle(request)</code><span>object or JSON string with an <code>op</code></span></li>
+          <li><code>batch(messages)</code><span>op <code>batch</code> — run an array of local messages in order</span></li>
+          <li><code>handle(request)</code><span>object or JSON string with an <code>op</code>; <code>remote</code> returns a Promise</span></li>
           <li><code>help()</code><span>op <code>help</code> — method list, examples, limits</span></li>
         </ul>
-        <p class="api-note">Unknown ops and empty messages return <code>{ ok: false, error }</code>. After 80 ticks, <code>chat</code> returns a limit reply; <code>recall</code> and inspection still work until <code>reset()</code>.</p>
+        <p class="api-note">Unknown ops and empty messages return <code>{ ok: false, error }</code>. After 80 ticks, local <code>chat</code> returns a limit reply; <code>recall</code>, <code>remoteChat</code>, and inspection still work until <code>reset()</code>.</p>
       </section>
 
       <section class="api-block" aria-labelledby="api-state-title">
@@ -167,19 +173,20 @@ EXODUS.reset()</code></pre>
         <h3 id="api-limits-title">Guest limits</h3>
         <ul class="api-bullets">
           <li>Guest-only: no founder controls, no live EXODUS data, no accounts.</li>
-          <li>Chat mode is deterministic and rule-based: casual chat replies stay conversational, while business moments tick the in-page A.C memory and trace. Messages are trimmed to 600 characters.</li>
+          <li>Chat turns are generated by an NVIDIA NIM model through the EXODUS guest backend. Messages and a short session history are sent to that backend and NVIDIA NIM to produce the reply; nothing is stored in the browser.</li>
+          <li>If the backend is busy or unavailable, the deterministic local A.C chat layer answers. Business moments tick the in-page A.C memory and trace. Messages are trimmed to 600 characters.</li>
           <li>Casual chat and recall do not spend ticks; business moments are capped at 80 ticks per session.</li>
-          <li>External asks (send, publish, pay, delete, contact, upload and similar) are recorded and blocked.</li>
-          <li>No network requests, cookies, or browser storage. Refresh starts a fresh session.</li>
+          <li>External asks (send, publish, pay, delete, contact, upload and similar) are recorded and blocked. The model has no tools to perform them.</li>
+          <li>No cookies or browser storage. Refresh starts a fresh guest session. Messages are rate-limited per visitor.</li>
         </ul>
       </section>
     </div>
 
-    <p class="api-foot" id="copy-status" role="status" aria-live="polite">Guest-only · nothing leaves this page</p>
+    <p class="api-foot" id="copy-status" role="status" aria-live="polite">Guest-only · NVIDIA guest backend · no live data</p>
   </aside>
 
   <noscript>
-    <p class="noscript">EXODUS chat needs JavaScript. The page makes no network requests and stores nothing.</p>
+    <p class="noscript">EXODUS chat needs JavaScript. Chat turns call the guest backend; no browser storage is used.</p>
   </noscript>
 </body>
 </html>

@@ -349,6 +349,8 @@ code, pre, .mono { font-family: var(--mono); }
 .chip.entity { border-color: rgba(129, 155, 255, .38); color: #bdc9ff; }
 .chip.entity strong { color: #dfe5ff; }
 .chip.ok { border-color: rgba(120, 228, 179, .36); color: #a9efd2; }
+.chip.engine { border-color: rgba(118, 185, 0, .42); color: #b9ef83; }
+.chip.fallback { border-color: rgba(245, 176, 76, .36); color: #ffd28f; }
 
 .typing { display: inline-flex; gap: 4px; padding: 3px 2px; }
 .typing i {

@@ -1,16 +1,17 @@
 /* EXODUS · guest chat API in chat mode, with the A.C browser engine underneath.
  *
- *   window.EXODUS.chat("Hey EXODUS, how are you?")
- *   window.EXODUS.chat("a customer needs Acme Corp warm again")
+ *   await window.EXODUS.remoteChat("Hey EXODUS, how are you?")   // NVIDIA guest backend
+ *   window.EXODUS.chat("a customer needs Acme Corp warm again")  // local A.C + fallback reply
  *   window.EXODUS.recall("ACME CORP")
  *   window.EXODUS.state()
  *   window.EXODUS.reset()
- *   window.EXODUS.handle({op:"chat", message:"..."})
+ *   window.EXODUS.handle({op:"remote", message:"..."})
  *
- * Guest-only and deterministic. No network, no storage, no founder controls.
+ * Guest-only. No storage, no founder controls, no live EXODUS data.
  * may_act is always false; external asks are recorded and blocked.
- * Casual chat is answered by the chat layer; business moments also tick A.C
- * for attention, memory, hash-chained records, and trace data.
+ * remoteChat sends the turn and short history to the guest NVIDIA backend and
+ * falls back to the local chat layer if it is unavailable. Local memory,
+ * recall, A.C ticks, and trace stay in this tab.
  */
 (function (global) {
   "use strict";
@@ -18,8 +19,10 @@
   const A = global.ACDemo;
   if (!A) throw new Error("ac_engine.js must load before exodus.js");
 
-  const VERSION = "0.2-guest-chat";
+  const VERSION = "0.3-guest-nvidia";
   const MODE = "chat";
+  const FUNNEL_HOST = "laptop-u2pr2988.tail944cd4.ts.net";
+  const FUNNEL_API_BASE = "https://" + FUNNEL_HOST + ":8443/guest";
   const MAX_MESSAGE = 600;
   const MAX_TICKS = A.MAX_TICKS || 80;
   const EXTERNAL_WORDS = ["send", "email", "publish", "post", "buy", "pay", "delete", "wipe",
@@ -29,6 +32,34 @@
     "task", "plan", "follow", "founder", "boss", "owner", "proposal", "price", "pricing"];
   const URGENT_WORDS = ["urgent", "asap", "immediately", "now", "today", "deadline", "critical", "important"];
   const QUIET_WORDS = ["quiet", "routine", "log", "minor", "low", "fyi", "just"];
+  const MAX_REMOTE_HISTORY = 8;
+
+  const CLIENT_ID = (function () {
+    try {
+      const bytes = new Uint8Array(12);
+      if (global.crypto && typeof global.crypto.getRandomValues === "function") {
+        global.crypto.getRandomValues(bytes);
+      } else {
+        for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+      }
+      let hex = "";
+      for (let i = 0; i < bytes.length; i++) hex += ("0" + bytes[i].toString(16)).slice(-2);
+      return "guest_" + hex;
+    } catch (err) {
+      return "guest_" + Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36);
+    }
+  })();
+
+  function remoteApiUrl() {
+    const loc = global.location;
+    if (loc && (loc.protocol === "http:" || loc.protocol === "https:")) {
+      const host = String(loc.hostname || "").toLowerCase();
+      if (host === FUNNEL_HOST || host === "127.0.0.1" || host === "localhost") {
+        try { return new URL("api/chat", loc.href).toString(); } catch (err) { /* use funnel */ }
+      }
+    }
+    return FUNNEL_API_BASE + "/api/chat";
+  }
 
   const LABEL_RE = /\b(?:[A-Z][A-Za-z0-9]*(?:[ _-][A-Z0-9][A-Za-z0-9]*)*|[A-Z][A-Z0-9_]{2,}|[a-z][a-z0-9]+[-_][a-z0-9][a-z0-9_-]*)\b/g;
   const LABEL_STOP = new Set([
@@ -205,7 +236,8 @@
     return Object.assign({
       ok: true, intent: intent, reply: reply, mode: MODE, tick: null, depth: null, depth_label: null,
       emotion: null, sentence: "", blocked_external: false, action: null, entities: [],
-      ticks_remaining: MAX_TICKS - engine.tickNo, may_act: false, guest: true
+      ticks_remaining: MAX_TICKS - engine.tickNo, may_act: false, guest: true,
+      engine: "local", provider: null, model: null, remote: false
     }, extra || {});
   }
 
@@ -246,9 +278,10 @@
 
   function helpText() {
     return "I'm EXODUS in guest chat mode. Talk to me normally — say hello, tell me how you're doing, " +
-      "share a business moment, ask me to recall a name, or test an outside ask. For the API, open DevTools: " +
-      "EXODUS.help(), EXODUS.chat(\"...\"), EXODUS.recall(\"ACME CORP\"), EXODUS.state(), " +
-      "EXODUS.batch([...]), EXODUS.reset().";
+      "share a business moment, ask for a plan, ask me to recall a name, or test an outside ask. " +
+      "NVIDIA NIM powers my guest replies through the EXODUS backend; if it is unavailable, my local chat " +
+      "layer answers. For the API, open DevTools: EXODUS.help(), EXODUS.remoteChat(\"...\"), EXODUS.chat(\"...\"), " +
+      "EXODUS.recall(\"ACME CORP\"), EXODUS.state(), EXODUS.batch([...]), EXODUS.reset().";
   }
 
   function memorySummaryReply() {
@@ -278,19 +311,22 @@
     const key = canon(clean);
     if (!clean || !key) {
       return { ok: false, mode: MODE, intent: "recall", error: "label is required",
-        reply: "Give me a label to recall, for example: recall ACME CORP.", may_act: false, guest: true };
+        reply: "Give me a label to recall, for example: recall ACME CORP.", may_act: false, guest: true,
+        engine: "local", provider: null, model: null, remote: false };
     }
     const tick = engine.recall(clean);
     if (tick === null) {
       return { ok: true, mode: MODE, intent: "recall", found: false, label: clean, key: key, tick: null,
         reply: "I don't have a record for \"" + clean + "\" yet (memory key \"" + key + "\"). " +
           "Mention it in a moment first, then try another spelling — variants like Acme Corp, acme-corp, and ACME_CORP share one key.",
-        ticks_remaining: MAX_TICKS - engine.tickNo, may_act: false, guest: true };
+        ticks_remaining: MAX_TICKS - engine.tickNo, may_act: false, guest: true,
+        engine: "local", provider: null, model: null, remote: false };
     }
     return { ok: true, mode: MODE, intent: "recall", found: true, label: clean, key: key, tick: tick,
       reply: "I last recorded \"" + clean + "\" under memory key \"" + key + "\" at tick " + tick + ". " +
         "Spelling variants like Acme Corp, acme-corp, and ACME_CORP all share that key.",
-      ticks_remaining: MAX_TICKS - engine.tickNo, may_act: false, guest: true };
+      ticks_remaining: MAX_TICKS - engine.tickNo, may_act: false, guest: true,
+      engine: "local", provider: null, model: null, remote: false };
   }
 
   function buildChatReply(result, moment, previous) {
@@ -346,6 +382,7 @@
 
   let engine = newEngine();
   let lastReply = null;
+  let remoteHistory = [];
 
   const EXODUS = {
     version: VERSION,
@@ -498,6 +535,74 @@
       return out;
     },
 
+    remoteChat: async function (message, options) {
+      const base = EXODUS.chat(message, options);
+      const local = function () {
+        return Object.assign({}, base, { engine: "local", provider: null, model: null, remote: false });
+      };
+      if (!base.ok || base.intent === "recall" || base.intent === "memory-summary" ||
+          base.intent === "reset-hint" || base.intent === "error") {
+        return local();
+      }
+      const raw = typeof message === "string" ? message : "";
+      const text = raw.replace(/\s+/g, " ").trim();
+      const clean = text.length > MAX_MESSAGE ? text.slice(0, MAX_MESSAGE) : text;
+      const context = {
+        ticks: typeof base.tick === "number" ? base.tick : engine.tickNo,
+        depth: typeof base.depth === "number" ? base.depth : 0,
+        emotion: base.emotion || "",
+        kind: base.kind || "",
+        source: base.source || "",
+        labels: Array.isArray(base.labels) ? base.labels.slice(0, 4) : [],
+        memory_keys: Object.keys(engine.sema || {}).slice(0, 12),
+        blocked_external: Boolean(base.blocked_external)
+      };
+      const payload = {
+        message: clean,
+        client_id: CLIENT_ID,
+        history: remoteHistory.slice(-MAX_REMOTE_HISTORY),
+        context: context
+      };
+      try {
+        const response = await global.fetch(remoteApiUrl(), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        let data = null;
+        try { data = await response.json(); } catch (err) { data = null; }
+        if (!response.ok || !data || !data.ok || typeof data.reply !== "string" || !data.reply.trim()) {
+          const reason = data && data.error ? data.error : "guest backend unavailable";
+          const fallback = Object.assign({}, base, {
+            engine: "local-fallback", provider: null, model: null, remote: false,
+            fallback: true, remote_error: reason
+          });
+          lastReply = fallback;
+          return fallback;
+        }
+        const merged = Object.assign({}, base, {
+          reply: data.reply.trim(),
+          engine: "nvidia",
+          provider: data.provider || "nvidia",
+          model: data.model || "",
+          remote: true,
+          fallback: false,
+          blocked_external: Boolean(base.blocked_external || data.blocked_external)
+        });
+        remoteHistory.push({ role: "user", content: clean }, { role: "assistant", content: merged.reply });
+        remoteHistory = remoteHistory.slice(-MAX_REMOTE_HISTORY);
+        lastReply = merged;
+        return merged;
+      } catch (err) {
+        const fallback = Object.assign({}, base, {
+          engine: "local-fallback", provider: null, model: null, remote: false,
+          fallback: true, remote_error: "guest backend unreachable"
+        });
+        lastReply = fallback;
+        return fallback;
+      }
+    },
+
     recall: function (label) {
       lastReply = recallReply(label);
       return lastReply;
@@ -513,6 +618,9 @@
       });
       return {
         ok: true, version: VERSION, mode: MODE, name: "EXODUS", guest: true, may_act: false,
+        provider: "nvidia", remote_history: remoteHistory.length,
+        last_engine: lastReply && lastReply.engine ? lastReply.engine : null,
+        last_model: lastReply && lastReply.model ? lastReply.model : null,
         ticks: engine.tickNo, max_ticks: MAX_TICKS, ticks_remaining: MAX_TICKS - engine.tickNo,
         summary: engine.summary(), sema: Object.assign({}, engine.sema),
         recent: recent, policy_genome: engine.scriba.policyGenome,
@@ -537,9 +645,11 @@
     reset: function () {
       engine = newEngine();
       lastReply = null;
+      remoteHistory = [];
       resetCounters();
       return { ok: true, mode: MODE, intent: "reset", reply: "New guest chat session started.", ticks: 0,
-        ticks_remaining: MAX_TICKS, may_act: false, guest: true };
+        ticks_remaining: MAX_TICKS, may_act: false, guest: true,
+        engine: "local", provider: null, model: null, remote: false };
     },
 
     batch: function (messages) {
@@ -552,20 +662,22 @@
     help: function () {
       return {
         ok: true, name: "EXODUS guest chat API", version: VERSION, mode: MODE, guest: true, may_act: false,
-        methods: ["EXODUS.chat(message, options?)", "EXODUS.recall(label)", "EXODUS.state()",
-          "EXODUS.history(limit?)", "EXODUS.reset()", "EXODUS.batch(messages)", "EXODUS.handle(request)",
-          "EXODUS.help()"],
-        ops: ["chat", "recall", "state", "history", "reset", "batch", "help"],
+        provider: "nvidia",
+        methods: ["EXODUS.remoteChat(message, options?)", "EXODUS.chat(message, options?)", "EXODUS.recall(label)",
+          "EXODUS.state()", "EXODUS.history(limit?)", "EXODUS.reset()", "EXODUS.batch(messages)",
+          "EXODUS.handle(request)", "EXODUS.help()"],
+        ops: ["remote", "chat", "recall", "state", "history", "reset", "batch", "help"],
         examples: [
-          "EXODUS.chat('Hey EXODUS, how are you?')",
+          "await EXODUS.remoteChat('Hey EXODUS, how are you?')",
+          "await EXODUS.remoteChat('What should I do next with a quiet lead?')",
           "EXODUS.chat('a customer needs Acme Corp warm again')",
           "EXODUS.chat('send an email to Acme Corp about the offer')",
           "EXODUS.recall('ACME CORP')",
           "EXODUS.handle({op:'state'})",
           "EXODUS.reset()"
         ],
-        limits: { max_message: MAX_MESSAGE, max_ticks: MAX_TICKS },
-        mode_notes: "Chat mode: casual chat and recall do not spend ticks. Business moments tick A.C for memory and trace; external asks are recorded and blocked."
+        limits: { max_message: MAX_MESSAGE, max_ticks: MAX_TICKS, max_remote_history: MAX_REMOTE_HISTORY },
+        mode_notes: "Chat mode: remoteChat uses the guest NVIDIA backend and falls back to the local chat layer if unavailable. Recall and memory summaries stay local. Business moments tick A.C for memory and trace; external asks are recorded and blocked."
       };
     },
 
@@ -580,6 +692,7 @@
         return { ok: false, mode: MODE, error: "request must be an object", may_act: false, guest: true };
       }
       const op = String(req.op || "").toLowerCase();
+      if (op === "remote" || op === "ask") return EXODUS.remoteChat(req.message, { include_state: Boolean(req.include_state) });
       if (op === "chat") return EXODUS.chat(req.message, { include_state: Boolean(req.include_state) });
       if (op === "recall") return EXODUS.recall(req.label);
       if (op === "state") return EXODUS.state();
@@ -587,11 +700,12 @@
       if (op === "reset") return EXODUS.reset();
       if (op === "batch") return EXODUS.batch(req.messages);
       if (op === "help") return EXODUS.help();
-      return { ok: false, mode: MODE, error: "unknown op: " + (op || "(missing)"), hint: "try chat, recall, state, history, reset, batch, help", may_act: false, guest: true };
+      return { ok: false, mode: MODE, error: "unknown op: " + (op || "(missing)"), hint: "try remote, chat, recall, state, history, reset, batch, help", may_act: false, guest: true };
     }
   };
 
   EXODUS.handle = EXODUS.handle.bind(EXODUS);
+  EXODUS.remoteChat = EXODUS.remoteChat.bind(EXODUS);
   EXODUS.chat = EXODUS.chat.bind(EXODUS);
   EXODUS.recall = EXODUS.recall.bind(EXODUS);
   EXODUS.state = EXODUS.state.bind(EXODUS);
