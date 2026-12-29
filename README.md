@@ -11,8 +11,12 @@ no live EXODUS data, no founder surface, no tools, and no outside action.
 
 ## Public links
 
-- Guest page + API on Tailscale Funnel: `https://laptop-u2pr2988.tail944cd4.ts.net:8443/guest/`
-- Public GitHub Pages copy (calls the same guest backend): `https://sephirothbaptiste12-hub.github.io/exodus-ac-demo/`
+- Canonical guest page + API on Tailscale Funnel: `https://laptop-u2pr2988.tail944cd4.ts.net:8443/guest/`
+- Temporary GitHub Pages entry link: `https://sephirothbaptiste12-hub.github.io/exodus-ac-demo/`
+  — its `redirect.js` sends visitors to the canonical Funnel page so the old
+  link keeps working even on devices where a cross-origin call would be blocked
+  by browser local-network checks. The backend still allows the Pages origin
+  for direct `remoteChat` calls if a static copy is used without the redirect.
 
 The Funnel path is dedicated to this backend. `/demos` and `/companion` on the
 same Funnel stay untouched, and the hub on port 8765 is not used by this demo.
@@ -173,6 +177,7 @@ SecureStore key and never prints it.
 ## Files
 
 - `index.html` — chat page markup, CSP, and API drawer
+- `redirect.js` — sends the temporary GitHub Pages entry link to the Funnel page
 - `style.css` — responsive dark chat theme
 - `ac_engine.js` — browser A.C engine
 - `exodus.js` — `window.EXODUS` guest chat API, remote call, and fallback
