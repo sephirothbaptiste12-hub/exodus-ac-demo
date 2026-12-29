@@ -11,12 +11,14 @@ no live EXODUS data, no founder surface, no tools, and no outside action.
 
 ## Public links
 
-- Canonical guest page + API on Tailscale Funnel: `https://laptop-u2pr2988.tail944cd4.ts.net:8443/guest/`
-- Temporary GitHub Pages entry link: `https://sephirothbaptiste12-hub.github.io/exodus-ac-demo/`
-  — its `redirect.js` sends visitors to the canonical Funnel page so the old
-  link keeps working even on devices where a cross-origin call would be blocked
-  by browser local-network checks. The backend still allows the Pages origin
-  for direct `remoteChat` calls if a static copy is used without the redirect.
+- Shareable public guest page (GitHub Pages): `https://sephirothbaptiste12-hub.github.io/exodus-ac-demo/`
+  — the page loads from GitHub Pages and calls the guest backend on Tailscale
+  Funnel cross-origin (`/guest/api/chat`, allowed by CORS). This works for
+  visitors on any network, since they resolve the Funnel host to its public
+  IPs. On a machine that is itself on the tailnet, the browser can block that
+  cross-origin call (local-network access check) and the page falls back to
+  local replies; the same-origin Funnel page below avoids that.
+- Same-origin Funnel page + API: `https://laptop-u2pr2988.tail944cd4.ts.net:8443/guest/`
 
 The Funnel path is dedicated to this backend. `/demos` and `/companion` on the
 same Funnel stay untouched, and the hub on port 8765 is not used by this demo.
@@ -177,7 +179,6 @@ SecureStore key and never prints it.
 ## Files
 
 - `index.html` — chat page markup, CSP, and API drawer
-- `redirect.js` — sends the temporary GitHub Pages entry link to the Funnel page
 - `style.css` — responsive dark chat theme
 - `ac_engine.js` — browser A.C engine
 - `exodus.js` — `window.EXODUS` guest chat API, remote call, and fallback
