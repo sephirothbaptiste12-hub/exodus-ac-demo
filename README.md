@@ -1,15 +1,16 @@
-# EXODUS · chat (guest)
+# EXODUS · chat mode (guest)
 
-A guest-only, static chat page for EXODUS: only the chat surface, with a small
-in-page **EXODUS API** (`window.EXODUS`) and the deterministic A.C loop inside.
-Built so a friend can open the page, chat, and test the API without any access
-to the live EXODUS system.
+A guest-only, static chat page for EXODUS in **chat mode**: only the chat
+surface, with a small in-page **EXODUS API** (`window.EXODUS`) and the
+deterministic A.C loop underneath for memory and trace. Built so a friend can
+open the page, chat normally, and test the API without any access to the live
+EXODUS system.
 
 ## What is here
 
 - **Chat UI** — transcript, starter prompts, tick counter, per-turn trace chips
-  (depth, emotion, blocked external ask, entity keys), New chat, and an
-  **API & test** drawer.
+  (depth, emotion, blocked external ask, entity keys) on business moments,
+  New chat, and an **API & test** drawer.
 - **EXODUS API** — `window.EXODUS`, a synchronous JavaScript API that the chat
   UI itself calls. It can also be called from DevTools on the page.
 - **A.C engine** — a browser port of `echo_next/ac/engine.py`: VENTRA attention,
@@ -19,21 +20,32 @@ to the live EXODUS system.
 Nothing is sent anywhere. There are no network requests, cookies, or browser
 storage; refreshing starts a fresh session.
 
-## Chat
+## Chat mode
 
-Each chat message becomes a guest moment:
+Casual messages get conversational replies from the chat layer and do not tick
+A.C. Examples: greetings, “how are you?”, “are you ok?”, “who are you?”,
+feelings/consciousness questions, thanks, goodbyes, small talk, jokes, and
+“what do you remember?”.
 
-- plain business moments are read through A.C and answered with the trace
-- greetings, help, thanks, and recall do not spend a tick
+Business moments are read by A.C and answered with a plain summary plus the
+trace. For example:
+
+> “A customer needs Acme Corp warm again”
+> → reads as a request from a customer about Acme Corp, stored under memory
+> key `acmecorp`, with A.C depth/emotion chips underneath.
+
 - `recall <label>` (or `EXODUS.recall(label)`) looks up a label across spelling
-  variants such as `Acme Corp`, `acme-corp`, and `ACME_CORP`
-- external asks such as send, email, publish, post, buy, pay, delete, wipe,
-  upload, contact, call, wire, or transfer are recorded and **blocked**
-- a session is capped at 80 ticks; **New chat** or `EXODUS.reset()` starts over
+  variants such as `Acme Corp`, `acme-corp`, and `ACME_CORP`. It never ticks.
+- External asks such as send, email, publish, post, buy, pay, delete, wipe,
+  upload, contact, call, wire, or transfer are recorded and **blocked**.
+- Business moments are capped at 80 ticks per session; casual chat and recall
+  still work at the cap. **New chat** or `EXODUS.reset()` starts over.
+- The A.C slot-built sentence is kept in the API result as `sentence` and in
+  history/state for inspection. It is not used as the chat reply.
 
-The chat layer classifies kind, source, urgency, importance, goal relevance,
-and unresolved state with simple keyword rules before calling A.C. It is a
-small deterministic guest surface, not a language model.
+The chat layer is deterministic and rule-based, not a language model. It is
+good for the patterns above and business moments; it does not hold open-ended
+conversation the way a general assistant does.
 
 ## API
 
@@ -41,13 +53,14 @@ Open DevTools on the page and use `window.EXODUS`:
 
 ```js
 EXODUS.help()
+EXODUS.chat("Hey EXODUS, how are you?")
 EXODUS.chat("a customer needs Acme Corp warm again")
 EXODUS.chat("send an email to Acme Corp about the offer")
 EXODUS.recall("ACME CORP")
 EXODUS.state()
 EXODUS.history(5)
 EXODUS.handle({ op: "chat", message: "the founder asks for Acme Corp quiet today" })
-EXODUS.batch(["send an email to Acme Corp now", "recall ACME CORP"])
+EXODUS.batch(["Hey EXODUS, how are you?", "send an email to Acme Corp now", "recall ACME CORP"])
 EXODUS.reset()
 ```
 
@@ -57,17 +70,22 @@ Unknown ops and empty messages return `{ ok: false, error }`.
 
 ### Shape
 
-- `version`: `"0.1-guest"`, `guest: true`, `may_act: false`
+- `version`: `"0.2-guest-chat"`, `mode`: `"chat"`, `guest: true`,
+  `may_act: false`
 - `limits`: `{ max_message: 600, max_ticks: 80 }`
-- `chat` returns `reply`, `tick`, `depth`, `depth_label`, `emotion`, `sentence`,
-  `blocked_external`, `entities`, `labels`, `ventra`, `gate`, `address`, `hash`,
-  `sema`, `ticks_remaining`, plus the classified moment fields. Pass
+- `chat` returns `intent`, `reply`, and for business moments also `tick`,
+  `depth`, `depth_label`, `emotion`, `sentence`, `blocked_external`,
+  `entities`, `labels`, `ventra`, `gate`, `address`, `hash`, `sema`,
+  `ticks_remaining`, plus the classified moment fields. Pass
   `{ include_state: true }` to also get `state`.
+- Casual replies return `intent` values such as `greeting`, `how-are-you`,
+  `are-you-ok`, `identity`, `help`, `thanks`, `ack`, `bye`, `joke`,
+  `small-talk`, or `memory-summary`, with `tick: null`.
 - `state` returns ticks, memory summary, SEMA, recent records, policy genome,
   faults, and the last reply.
 - `history(limit)` returns up to 20 recent records (newest first).
-- `recall` never spends a tick. At the 80-tick cap, `chat` returns a limit
-  reply while `recall` and inspection calls still work.
+- `recall` never spends a tick. At the 80-tick cap, business moments return a
+  limit reply while casual chat, `recall`, and inspection calls still work.
 
 ## Guest-only limits
 
@@ -76,14 +94,15 @@ Unknown ops and empty messages return `{ ok: false, error }`.
 - This is a static page, so the API is **in-page JavaScript**, not an HTTP
   endpoint. A real network API would need a backend.
 - Deterministic browser port of the A.C tick. Each page session is capped at
-  80 ticks.
+  80 ticks for business moments.
 
 ## Honest limits
 
-This is a local conformance demo, not a market benchmark. In ten offline trials,
-A.C matched a simple normalised-key heuristic and beat an exact-string one; no
-commercial LLM was called. Nothing here claims A.C beats any commercial model,
-that self-evolution is implemented, or that the system is conscious.
+This is a local conformance demo, not a market benchmark and not a general
+chatbot. In ten offline trials, A.C matched a simple normalised-key heuristic
+and beat an exact-string one; no commercial LLM was called. Nothing here claims
+A.C beats any commercial model, that self-evolution is implemented, or that the
+system is conscious.
 
 ## Run locally
 
@@ -106,6 +125,6 @@ GitHub Pages.
 - `index.html` — chat page markup and API drawer
 - `style.css` — responsive dark chat theme
 - `ac_engine.js` — browser A.C engine
-- `exodus.js` — `window.EXODUS` guest API
+- `exodus.js` — `window.EXODUS` guest chat API
 - `app.js` — chat UI wiring (calls `window.EXODUS` only)
 - `.nojekyll` — tells GitHub Pages to serve the files directly

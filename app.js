@@ -28,9 +28,9 @@
   const CAP_HINT = "Tick limit reached · start a new chat to send more moments";
 
   const STARTERS = [
+    "Hey EXODUS, how are you?",
     "A customer needs Acme Corp warm again",
     "Send an email to Acme Corp about the offer",
-    "The system notes a quiet routine log twice",
     "Recall ACME CORP"
   ];
 
@@ -131,11 +131,11 @@
     const body = el("div", "msg-body");
     const bubble = el("div", "bubble welcome");
 
-    bubble.appendChild(el("p", "welcome-title", "EXODUS · guest build"));
+    bubble.appendChild(el("p", "welcome-title", "EXODUS · chat mode"));
     bubble.appendChild(el("p", "welcome-copy",
-      "Hey — I'm EXODUS, a minimal guest build with A.C inside. Send me a business moment, " +
-      "ask me to remember a name, or test an external ask. I only run in this page: " +
-      "no live data, no founder controls, no outside actions."));
+      "Hey — I'm EXODUS. Talk to me normally: say hi, tell me how you're doing, share a business " +
+      "moment, or test an outside ask. This is a guest chat build — no live data, no founder " +
+      "controls, no outside actions."));
 
     const starters = el("div", "starters");
     starters.appendChild(el("span", "starters-label", "Try one"));

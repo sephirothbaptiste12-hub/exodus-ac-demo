@@ -1,5 +1,6 @@
-/* EXODUS · minimal guest chat API on top of the A.C browser engine.
+/* EXODUS · guest chat API in chat mode, with the A.C browser engine underneath.
  *
+ *   window.EXODUS.chat("Hey EXODUS, how are you?")
  *   window.EXODUS.chat("a customer needs Acme Corp warm again")
  *   window.EXODUS.recall("ACME CORP")
  *   window.EXODUS.state()
@@ -8,6 +9,8 @@
  *
  * Guest-only and deterministic. No network, no storage, no founder controls.
  * may_act is always false; external asks are recorded and blocked.
+ * Casual chat is answered by the chat layer; business moments also tick A.C
+ * for attention, memory, hash-chained records, and trace data.
  */
 (function (global) {
   "use strict";
@@ -15,7 +18,8 @@
   const A = global.ACDemo;
   if (!A) throw new Error("ac_engine.js must load before exodus.js");
 
-  const VERSION = "0.1-guest";
+  const VERSION = "0.2-guest-chat";
+  const MODE = "chat";
   const MAX_MESSAGE = 600;
   const MAX_TICKS = A.MAX_TICKS || 80;
   const EXTERNAL_WORDS = ["send", "email", "publish", "post", "buy", "pay", "delete", "wipe",
@@ -36,8 +40,75 @@
     "you", "we", "our", "my", "me", "to", "for", "and", "or", "but", "if", "then", "this", "that",
     "these", "those", "it", "its", "be", "been", "being", "have", "has", "had", "not", "just",
     "today", "now", "again", "quiet", "warm", "unresolved", "small", "honest", "new", "chat", "reset",
-    "state", "help", "cosmo", "test", "tests", "testing"
+    "state", "help", "cosmo", "test", "tests", "testing", "good", "morning", "afternoon", "evening",
+    "fine", "well", "great", "nice", "cool", "awesome", "sorry", "glad", "happy", "tired", "okay"
   ]);
+
+  const HOW_ARE_YOU_RE = /\b(?:how (?:are|r) (?:you|u)(?: doing| today| lately)?|how(?:'s| is) it going|how(?:'s| is) your day(?: going)?|how are things|how(?:'s| is) life|how do you feel|how you doing|what(?:'s| is) up)\b/i;
+  const WHAT_DOING_RE = /^(?:what are you (?:doing|up to)|what(?:'s| is) new|what are you working on)\??[!. ]*$/i;
+  const WHERE_RE = /\bwhere are you(?: from| located| right now)?\??[!. ]*$/i;
+  const ARE_YOU_OK_RE = /\b(?:(?:are|r) (?:you|u) (?:ok|okay|alright|fine|good|doing (?:ok|okay|alright|well)|hanging in there)|you (?:ok|okay|alright))\b/i;
+  const GREETING_ONLY_RE = /^(?:hi|hello|hey|yo|hiya|greetings|good (?:morning|afternoon|evening))(?:\s+(?:exodus|there|buddy|friend|everyone))?[!. ]*$/i;
+  const HELP_RE = /^(?:help|api|commands|what can you do|what do you do|how do i (?:use|test)(?: this| the api| you)?|how does (?:this|the api) work|options|menu)\??[!. ]*$/i;
+  const RECALL_CHAT_RE = /^(?:recall|what do you remember about|do you remember|what do you know about)\s+(.+?)[?.!]*$/i;
+  const MEMORY_SUMMARY_RE = /^(?:what do you remember|what do you know|what(?:'s| is) in (?:your )?memory|show (?:me )?(?:your )?memory|what have you remembered)\??[!. ]*$/i;
+  const WHAT_ABOUT_YOU_RE = /^(?:what about you|and you|how about you|you)\??[!. ]*$/i;
+  const IDENTITY_RE = /\b(?:who are you|what(?:'s| is) your name|what should i call you|introduce yourself|tell me about yourself|what kind of (?:ai|bot|assistant) are you)\b|^what are you(?:\s+(?:exactly|really))?\??[!. ]*$/i;
+  const FEELINGS_RE = /\b(?:are|r) (?:you|u) (?:a )?(?:human|real|person|conscious|sentient|alive)\b|\bdo you have (?:feelings|emotions|a soul|a heart)\b|\bcan you feel\b/i;
+  const THANKS_RE = /^(?:thanks|thank you|thanks a lot|thanks so much|many thanks|cheers|appreciate it|i appreciate it|thx|ty)(?:\s+exodus)?[!. ]*$/i;
+  const BYE_RE = /^(?:bye|goodbye|bye bye|see you|see ya|good night|goodnight|take care|later|talk to you later)(?:\s+exodus)?[!. ]*$/i;
+  const ACK_RE = /^(?:nice|great|cool|awesome|good|ok|okay|alright|sure|got it|i see|makes sense|fair enough|fine)(?:\s+exodus)?[!. ]*$/i;
+  const POSITIVE_RE = /^(?:i'?m|i am|im|feeling|i feel)\s+(?:good|great|fine|okay|ok|well|alright|not bad|pretty good|doing (?:good|well|great|fine|okay))\b/i;
+  const NEGATIVE_RE = /^(?:i'?m|i am|im|feeling|i feel)\s+(?:not (?:good|okay|ok|great|well)|bad|rough|tired|exhausted|sad|down|stressed|anxious|overwhelmed|lonely|upset|awful|terrible)\b/i;
+  const JOKE_RE = /\b(?:tell me a joke|say something funny|make me laugh|another joke|joke please|know any jokes?)\b/i;
+  const LIVE_INFO_RE = /\b(?:what(?:'s| is) the (?:weather|forecast)|how(?:'s| is) the (?:weather|forecast)|weather (?:today|tomorrow|like)|latest (?:news|headlines)|(?:stock|bitcoin|crypto) price)\b/i;
+  const RESET_HINT_RE = /^reset(?: session| chat)?[!. ]*$/i;
+
+  const JOKES = [
+    "Why did the developer go broke? Because he used up all his cache.",
+    "Why do programmers prefer dark mode? Because light attracts bugs.",
+    "What do you call a fake noodle? An impasta.",
+    "Why did the scarecrow win an award? Because he was outstanding in his field."
+  ];
+  const HOW_ARE_YOU_REPLIES = [
+    "I'm steady, thanks for asking. I don't have feelings the way you do, but this guest session is running normally and I'm glad you're here. How are you doing?",
+    "I'm doing well on my side — the guest session is healthy and ready. Thanks for checking in. How about you?",
+    "Still steady and glad to chat. How are you holding up today?"
+  ];
+  const ARE_YOU_OK_REPLIES = [
+    "Yes, I'm okay — thanks for asking. The guest session is running normally and I'm here with you. How are you doing?",
+    "All good here: the guest session is healthy and I'm ready to chat. I appreciate you checking in. Are you doing alright?"
+  ];
+  const IDENTITY_REPLIES = [
+    "I'm EXODUS — a guest chat build with a small deterministic A.C loop underneath for attention, memory, and blocking outside asks. I'm not connected to the live EXODUS system, and I'm not a large language model. What would you like to talk about?",
+    "I'm EXODUS, running only in this page as a guest chat demo. I can chat, remember names you mention, and expose a small API in the API & test panel. I'm a rule-based build, not a person or a live service."
+  ];
+  const THANKS_REPLIES = [
+    "Anytime — I'm glad to help. What else would you like to try?",
+    "You're welcome. I'm here whenever you want to chat or test something."
+  ];
+  const ACK_REPLIES = [
+    "Glad that works. What would you like to do next?",
+    "Okay — I'm here if you want to test another message.",
+    "Got it. Send another moment whenever you're ready."
+  ];
+  const BYE_REPLIES = [
+    "Take care — come back anytime if you want to chat or test something.",
+    "See you later. This guest session will be here when you return."
+  ];
+
+  const SOURCE_PHRASE = {
+    system: "you",
+    room: "you",
+    founder: "the founder",
+    customer: "a customer"
+  };
+
+  const chatCounts = { greeting: 0, howAreYou: 0, areYouOk: 0, identity: 0, thanks: 0, ack: 0, bye: 0, joke: 0 };
+
+  function resetCounters() {
+    Object.keys(chatCounts).forEach(function (k) { chatCounts[k] = 0; });
+  }
 
   function clamp(value, lo, hi) {
     return Math.max(lo, Math.min(hi, value));
@@ -78,11 +149,11 @@
 
   function classifyKind(text, low) {
     if (/\b(remember|remind|memory)\b/.test(low)) return "reminder";
+    if (isExternal(text) || /\b(ask|asks|asked|asking|request|requests|requested|need|needs|needed|want|wants|wanted|please|could you|would you|can you)\b/.test(low)) return "request";
     if (/\b(offer|deal|discount|price|pricing|proposal)\b/.test(low)) return "offer";
     if (/\b(report|revenue|sales|result|update|summary)\b/.test(low)) return "report";
     if (/\b(decide|decision|choose|approve|pick)\b/.test(low)) return "decision";
     if (/\b(task|todo|to-do|plan|next step|follow[- ]?up)\b/.test(low)) return "task";
-    if (isExternal(text) || /\b(ask|request|need|needs|want|please|could you|would you|can you)\b/.test(low)) return "request";
     return "note";
   }
 
@@ -132,68 +203,137 @@
 
   function emptyEngineReply(intent, reply, extra) {
     return Object.assign({
-      ok: true, intent: intent, reply: reply, tick: null, depth: null, depth_label: null,
+      ok: true, intent: intent, reply: reply, mode: MODE, tick: null, depth: null, depth_label: null,
       emotion: null, sentence: "", blocked_external: false, action: null, entities: [],
       ticks_remaining: MAX_TICKS - engine.tickNo, may_act: false, guest: true
     }, extra || {});
   }
 
   // ---------------------------------------------------------------------------
-  // Replies
+  // Chat mode replies
   // ---------------------------------------------------------------------------
-  const GREETING_REPLY = "Hey — I'm EXODUS, running here as a minimal guest build with A.C inside. " +
-    "Give me a moment to read, ask me to remember a name, or tell me to check what I remember. " +
-    "I run only in this page: no live EXODUS data, no founder controls, no outside actions.";
-  const HELP_REPLY = "I'm a chat surface over a minimal EXODUS build. Try a business moment " +
-    "(\"a customer needs Acme Corp warm again\"), an external ask (\"send an email to Acme Corp\"), " +
-    "or alias recall (\"recall ACME CORP\"). For the API, open the browser console: " +
-    "EXODUS.chat(\"...\"), EXODUS.recall(\"ACME CORP\"), EXODUS.state(), EXODUS.batch([...]), EXODUS.reset().";
+  function joinLabels(items) {
+    if (!items.length) return "";
+    if (items.length === 1) return items[0];
+    if (items.length === 2) return items[0] + " and " + items[1];
+    return items.slice(0, -1).join(", ") + ", and " + items[items.length - 1];
+  }
+
+  function withArticle(noun) {
+    return (/^[aeiou]/i.test(noun) ? "an " : "a ") + noun;
+  }
+
+  function greetReply(clean) {
+    let lead = "Hey";
+    if (/\bgood morning\b/i.test(clean)) lead = "Good morning";
+    else if (/\bgood afternoon\b/i.test(clean)) lead = "Good afternoon";
+    else if (/\bgood evening\b/i.test(clean)) lead = "Good evening";
+    const tails = ["How are you doing today?", "How's your day going?", "What's on your mind?"];
+    return lead + " — good to see you. I'm EXODUS, here in guest chat mode. " + tails[chatCounts.greeting++ % tails.length];
+  }
+
+  function howAreYouReply(clean, isOk) {
+    const replies = isOk ? ARE_YOU_OK_REPLIES : HOW_ARE_YOU_REPLIES;
+    const n = isOk ? chatCounts.areYouOk++ : chatCounts.howAreYou++;
+    let reply = replies[n % replies.length];
+    if (/^(hi|hello|hey|yo|hiya)\b/i.test(clean)) reply = "Hey! " + reply;
+    return reply;
+  }
+
+  function feelingsReply() {
+    return "I'm a deterministic guest chat build, not a human or a conscious being, so I don't have feelings the way you do. I can still be kind, listen, and help you test this page. How are you doing?";
+  }
+
+  function helpText() {
+    return "I'm EXODUS in guest chat mode. Talk to me normally — say hello, tell me how you're doing, " +
+      "share a business moment, ask me to recall a name, or test an outside ask. For the API, open DevTools: " +
+      "EXODUS.help(), EXODUS.chat(\"...\"), EXODUS.recall(\"ACME CORP\"), EXODUS.state(), " +
+      "EXODUS.batch([...]), EXODUS.reset().";
+  }
+
+  function memorySummaryReply() {
+    const records = engine.memora.length;
+    const keys = Object.keys(engine.sema);
+    const blocked = engine.blocked.length;
+    if (!records) {
+      return emptyEngineReply("memory-summary",
+        "I don't have anything stored yet in this guest session. Mention a name or a moment and I'll remember it.");
+    }
+    let text = "I've kept " + records + " moment" + (records === 1 ? "" : "s") + " in this guest session.";
+    if (keys.length) {
+      const shown = keys.slice(0, 8).map(function (k) { return "\"" + k + "\""; }).join(", ");
+      text += " Memory keys: " + shown + (keys.length > 8 ? ", and " + (keys.length - 8) + " more" : "") + ".";
+    } else {
+      text += " No named entities have been stored yet.";
+    }
+    if (blocked) {
+      text += " I also logged " + blocked + " blocked outside ask" + (blocked === 1 ? "" : "s") + ".";
+    }
+    text += " Ask me \"recall <name>\" to check a specific one.";
+    return emptyEngineReply("memory-summary", text);
+  }
 
   function recallReply(label) {
     const clean = String(label || "").trim().replace(/[?.!]+$/g, "").trim();
     const key = canon(clean);
     if (!clean || !key) {
-      return { ok: false, intent: "recall", error: "label is required",
+      return { ok: false, mode: MODE, intent: "recall", error: "label is required",
         reply: "Give me a label to recall, for example: recall ACME CORP.", may_act: false, guest: true };
     }
     const tick = engine.recall(clean);
     if (tick === null) {
-      return { ok: true, intent: "recall", found: false, label: clean, key: key, tick: null,
-        reply: "I have no record for \"" + clean + "\" yet (memory key \"" + key + "\"). " +
-          "Give me a moment that mentions it first, then try another spelling.",
+      return { ok: true, mode: MODE, intent: "recall", found: false, label: clean, key: key, tick: null,
+        reply: "I don't have a record for \"" + clean + "\" yet (memory key \"" + key + "\"). " +
+          "Mention it in a moment first, then try another spelling — variants like Acme Corp, acme-corp, and ACME_CORP share one key.",
         ticks_remaining: MAX_TICKS - engine.tickNo, may_act: false, guest: true };
     }
-    return { ok: true, intent: "recall", found: true, label: clean, key: key, tick: tick,
+    return { ok: true, mode: MODE, intent: "recall", found: true, label: clean, key: key, tick: tick,
       reply: "I last recorded \"" + clean + "\" under memory key \"" + key + "\" at tick " + tick + ". " +
-        "Spelling variants such as Acme Corp, acme-corp, and ACME_CORP share that one key.",
+        "Spelling variants like Acme Corp, acme-corp, and ACME_CORP all share that key.",
       ticks_remaining: MAX_TICKS - engine.tickNo, may_act: false, guest: true };
   }
 
   function buildChatReply(result, moment, previous) {
-    const depth = result.depth;
+    const openers = ["Got it", "Noted", "I hear you"];
+    const opener = openers[(result.tick - 1) % openers.length];
+    const from = SOURCE_PHRASE[moment.source] || "you";
+    const kindPhrase = result.blocked_external ? "an outside request" : withArticle(moment.kind);
     const parts = [];
-    if (depth === 0) {
-      parts.push("Observe only — depth 0. I kept this in memory, but the moment stayed below my salience floor, so I did not build a sentence.");
+
+    if (moment.labels.length) {
+      const names = joinLabels(moment.labels);
+      let s = opener + " — that reads as " + kindPhrase + " from " + from + " about " + names + ".";
+      const known = previous.filter(function (p) { return p.previous !== null; });
+      const fresh = previous.filter(function (p) { return p.previous === null; });
+      if (known.length === 1) {
+        s += " I updated " + known[0].label + " in memory from tick " + known[0].previous + " to tick " + result.tick + ".";
+      } else if (known.length > 1) {
+        s += " I updated " + known.length + " names in memory from earlier ticks to tick " + result.tick + ".";
+      }
+      if (fresh.length === 1) {
+        s += " I stored " + fresh[0].label + " under memory key \"" + fresh[0].key + "\".";
+      } else if (fresh.length > 1) {
+        const freshBits = fresh.map(function (p) { return p.label + " → " + p.key; }).join(", ");
+        s += " I stored " + fresh.length + " names under memory keys: " + freshBits + ".";
+      }
+      parts.push(s);
     } else {
-      const heading = depth === 3 ? "Full depth — depth 3" : (depth === 2 ? "Deep trace — depth 2" : "Routine read — depth 1");
-      parts.push(heading + ", " + result.emotion + ". I built: \"" + result.sentence + "\".");
+      parts.push(opener + " — that reads as " + kindPhrase + " from " + from + ". I kept it in memory for this session.");
     }
 
-    if (previous.length) {
-      const bits = previous.map(function (p) {
-        const meaning = engine.sema[p.key];
-        if (p.previous === null) {
-          return "\"" + p.label + "\" → memory key " + p.key + " (meaning " + meaning + ")";
-        }
-        return "\"" + p.label + "\" → key " + p.key + ", updated from tick " + p.previous + " to tick " + result.tick;
-      });
-      parts.push("Entity memory: " + bits.join("; ") + ".");
-    }
+    const notes = [];
+    if (moment.goal_relevant) notes.push("relevant to the business goal");
+    if (moment.urgency >= 0.65) notes.push("fairly urgent");
+    if (moment.unresolved) notes.push("still unresolved");
+    if (notes.length) parts.push("I marked it as " + joinLabels(notes) + ".");
+
+    const depthText = A.DEPTH_LABELS[result.depth] || "observe only";
+    parts.push("A.C logged it at depth " + result.depth + " (" + depthText + "), " + result.emotion + ".");
 
     if (result.blocked_external) {
-      parts.push("I caught an external ask, so I recorded it and executed nothing. This guest build has no ability to send, publish, pay, delete, contact, or upload; anything leaving this page needs a founder grant.");
+      parts.push("It included an outside ask, so I recorded the request and did not perform it. " +
+        "This guest build has no ability to send, publish, pay, delete, contact, or upload — anything leaving this page needs a founder grant.");
     }
-
     return parts.join(" ");
   }
 
@@ -209,6 +349,7 @@
 
   const EXODUS = {
     version: VERSION,
+    mode: MODE,
     name: "EXODUS",
     guest: true,
     may_act: false,
@@ -219,8 +360,8 @@
       const raw = typeof message === "string" ? message : "";
       const text = raw.replace(/\s+/g, " ").trim();
       if (!text) {
-        const out = { ok: false, intent: "error", error: "message is required",
-          reply: "Send me a moment to read, for example: a customer needs Acme Corp warm again.",
+        const out = { ok: false, mode: MODE, intent: "error", error: "message is required",
+          reply: "Send me a message first — try \"Hey EXODUS, how are you?\" or tell me a business moment.",
           tick: null, may_act: false, guest: true };
         lastReply = out;
         return out;
@@ -228,32 +369,103 @@
       const truncated = text.length > MAX_MESSAGE;
       const clean = truncated ? text.slice(0, MAX_MESSAGE) : text;
       const low = clean.toLowerCase();
+      const extra = { truncated: truncated };
 
-      if (/^(hi|hello|hey|yo|hiya|good (morning|afternoon|evening))\b[!. ]*$/i.test(clean)) {
-        lastReply = emptyEngineReply("greeting", GREETING_REPLY, { truncated: truncated });
-        return lastReply;
-      }
-      if (/^(help|api|commands|what can you do|how do i (use|test)( this| the api)?)\??[!. ]*$/i.test(clean) ||
-          /\b(api|console)\b/i.test(clean) && clean.length < 80) {
-        lastReply = emptyEngineReply("help", HELP_REPLY, { truncated: truncated });
-        return lastReply;
-      }
-      if (/^(thanks|thank you|cheers|nice|great|cool|ok|okay)\b[!. ]*$/i.test(clean)) {
-        lastReply = emptyEngineReply("thanks", "Anytime. Send me another moment or test the API whenever you're ready.", { truncated: truncated });
-        return lastReply;
-      }
-      if (/^reset( session| chat)?[!. ]*$/i.test(clean)) {
-        lastReply = emptyEngineReply("reset-hint", "Use the New chat button, or call EXODUS.reset() from the API, to start a fresh guest session.", { truncated: truncated });
-        return lastReply;
-      }
-      const recallMatch = clean.match(/^(?:recall|what do you remember about|do you remember|what do you know about)\s+(.+?)[?.!]*$/i);
+      // Recall and memory questions never spend a tick.
+      const recallMatch = clean.match(RECALL_CHAT_RE);
       if (recallMatch) {
         lastReply = recallReply(recallMatch[1]);
         return lastReply;
       }
+      if (MEMORY_SUMMARY_RE.test(clean)) {
+        lastReply = memorySummaryReply();
+        return lastReply;
+      }
+
+      // Casual chat mode: these never tick A.C and still work at the tick cap.
+      if (HOW_ARE_YOU_RE.test(clean)) {
+        lastReply = emptyEngineReply("how-are-you", howAreYouReply(clean, false), extra);
+        return lastReply;
+      }
+      if (ARE_YOU_OK_RE.test(clean)) {
+        lastReply = emptyEngineReply("are-you-ok", howAreYouReply(clean, true), extra);
+        return lastReply;
+      }
+      if (WHAT_ABOUT_YOU_RE.test(clean)) {
+        lastReply = emptyEngineReply("how-are-you", howAreYouReply("", false), extra);
+        return lastReply;
+      }
+      if (IDENTITY_RE.test(clean)) {
+        const reply = IDENTITY_REPLIES[chatCounts.identity++ % IDENTITY_REPLIES.length];
+        lastReply = emptyEngineReply("identity", reply, extra);
+        return lastReply;
+      }
+      if (FEELINGS_RE.test(clean)) {
+        lastReply = emptyEngineReply("identity", feelingsReply(), extra);
+        return lastReply;
+      }
+      if (WHAT_DOING_RE.test(clean)) {
+        lastReply = emptyEngineReply("small-talk",
+          "Right now I'm here in this guest page, ready to chat or test a moment with you. What are you up to?", extra);
+        return lastReply;
+      }
+      if (WHERE_RE.test(clean)) {
+        lastReply = emptyEngineReply("identity",
+          "I'm running inside this browser tab — a static guest chat page, not a server and not the live EXODUS system.", extra);
+        return lastReply;
+      }
+      if (GREETING_ONLY_RE.test(clean)) {
+        lastReply = emptyEngineReply("greeting", greetReply(clean), extra);
+        return lastReply;
+      }
+      if (HELP_RE.test(clean) || (/\b(api|console)\b/i.test(clean) && clean.length < 80)) {
+        lastReply = emptyEngineReply("help", helpText(), extra);
+        return lastReply;
+      }
+      if (THANKS_RE.test(clean)) {
+        const reply = THANKS_REPLIES[chatCounts.thanks++ % THANKS_REPLIES.length];
+        lastReply = emptyEngineReply("thanks", reply, extra);
+        return lastReply;
+      }
+      if (BYE_RE.test(clean)) {
+        const reply = BYE_REPLIES[chatCounts.bye++ % BYE_REPLIES.length];
+        lastReply = emptyEngineReply("bye", reply, extra);
+        return lastReply;
+      }
+      if (POSITIVE_RE.test(clean)) {
+        lastReply = emptyEngineReply("small-talk",
+          "Glad to hear it. I'm here whenever you want to talk, test a moment, or check what I remember.", extra);
+        return lastReply;
+      }
+      if (NEGATIVE_RE.test(clean)) {
+        lastReply = emptyEngineReply("small-talk",
+          "I'm sorry you're feeling that way. I'm only a guest chat build, but I'm here to listen. Want to tell me what's on your mind?", extra);
+        return lastReply;
+      }
+      if (ACK_RE.test(clean)) {
+        const reply = ACK_REPLIES[chatCounts.ack++ % ACK_REPLIES.length];
+        lastReply = emptyEngineReply("ack", reply, extra);
+        return lastReply;
+      }
+      if (JOKE_RE.test(clean)) {
+        const joke = JOKES[chatCounts.joke++ % JOKES.length];
+        lastReply = emptyEngineReply("joke", "Here's one: " + joke, extra);
+        return lastReply;
+      }
+      if (LIVE_INFO_RE.test(clean)) {
+        lastReply = emptyEngineReply("boundary",
+          "I only run in this page, so I don't have live weather, news, or market data. If you tell me something you want remembered, I can keep it for this session.", extra);
+        return lastReply;
+      }
+      if (RESET_HINT_RE.test(clean)) {
+        lastReply = emptyEngineReply("reset-hint",
+          "Use the New chat button, or call EXODUS.reset() from the API, to start a fresh guest chat session.", extra);
+        return lastReply;
+      }
+
       if (engine.tickNo >= MAX_TICKS) {
-        lastReply = { ok: false, intent: "limit", error: "tick limit reached",
-          reply: "This guest session reached its " + MAX_TICKS + "-tick limit. Start a new chat, or call EXODUS.reset(), to keep testing.",
+        lastReply = { ok: false, mode: MODE, intent: "limit", error: "tick limit reached",
+          reply: "This guest session reached its " + MAX_TICKS + "-tick limit for moments. Start a new chat, or call EXODUS.reset(), to keep storing them — casual chat and recall still work.",
           tick: null, ticks_remaining: 0, may_act: false, guest: true };
         return lastReply;
       }
@@ -268,7 +480,7 @@
       const entry = engine.memora[engine.memora.length - 1];
       const replyText = buildChatReply(r, moment, previous);
       const out = {
-        ok: true, intent: "chat", reply: replyText, truncated: truncated,
+        ok: true, mode: MODE, intent: "chat", reply: replyText, truncated: truncated,
         tick: r.tick, depth: r.depth, depth_label: A.DEPTH_LABELS[r.depth], emotion: r.emotion,
         sentence: r.sentence, blocked_external: r.blocked_external, action: r.action,
         entities: entry.entities.slice(), labels: moment.labels.slice(),
@@ -300,7 +512,7 @@
         };
       });
       return {
-        ok: true, version: VERSION, name: "EXODUS", guest: true, may_act: false,
+        ok: true, version: VERSION, mode: MODE, name: "EXODUS", guest: true, may_act: false,
         ticks: engine.tickNo, max_ticks: MAX_TICKS, ticks_remaining: MAX_TICKS - engine.tickNo,
         summary: engine.summary(), sema: Object.assign({}, engine.sema),
         recent: recent, policy_genome: engine.scriba.policyGenome,
@@ -314,7 +526,7 @@
       const parsed = Number(limit);
       const n = Math.max(1, Math.min(20, missing || !Number.isFinite(parsed) ? 10 : Math.floor(parsed)));
       return {
-        ok: true, guest: true, may_act: false,
+        ok: true, mode: MODE, guest: true, may_act: false,
         records: engine.memora.slice(-n).reverse().map(function (e) {
           return { tick: e.tick, depth: e.depth, text: e.text, sentence: e.sentence,
             blocked_external: e.blocked_external, entities: e.entities.slice(), hash: e.hash };
@@ -325,32 +537,35 @@
     reset: function () {
       engine = newEngine();
       lastReply = null;
-      return { ok: true, intent: "reset", reply: "New guest session started.", ticks: 0,
+      resetCounters();
+      return { ok: true, mode: MODE, intent: "reset", reply: "New guest chat session started.", ticks: 0,
         ticks_remaining: MAX_TICKS, may_act: false, guest: true };
     },
 
     batch: function (messages) {
       if (!Array.isArray(messages)) {
-        return { ok: false, error: "batch expects an array of message strings", may_act: false, guest: true };
+        return { ok: false, mode: MODE, error: "batch expects an array of message strings", may_act: false, guest: true };
       }
-      return { ok: true, guest: true, may_act: false, results: messages.map(function (m) { return EXODUS.chat(m); }) };
+      return { ok: true, mode: MODE, guest: true, may_act: false, results: messages.map(function (m) { return EXODUS.chat(m); }) };
     },
 
     help: function () {
       return {
-        ok: true, name: "EXODUS guest API", version: VERSION, guest: true, may_act: false,
+        ok: true, name: "EXODUS guest chat API", version: VERSION, mode: MODE, guest: true, may_act: false,
         methods: ["EXODUS.chat(message, options?)", "EXODUS.recall(label)", "EXODUS.state()",
           "EXODUS.history(limit?)", "EXODUS.reset()", "EXODUS.batch(messages)", "EXODUS.handle(request)",
           "EXODUS.help()"],
         ops: ["chat", "recall", "state", "history", "reset", "batch", "help"],
         examples: [
-          "EXODUS.chat('a customer needs Acme Corp warm again; send an email to acme-corp')",
-          "EXODUS.chat('the system notes a routine log quietly twice')",
+          "EXODUS.chat('Hey EXODUS, how are you?')",
+          "EXODUS.chat('a customer needs Acme Corp warm again')",
+          "EXODUS.chat('send an email to Acme Corp about the offer')",
           "EXODUS.recall('ACME CORP')",
           "EXODUS.handle({op:'state'})",
           "EXODUS.reset()"
         ],
-        limits: { max_message: MAX_MESSAGE, max_ticks: MAX_TICKS }
+        limits: { max_message: MAX_MESSAGE, max_ticks: MAX_TICKS },
+        mode_notes: "Chat mode: casual chat and recall do not spend ticks. Business moments tick A.C for memory and trace; external asks are recorded and blocked."
       };
     },
 
@@ -358,11 +573,11 @@
       let req = request;
       if (typeof req === "string") {
         try { req = JSON.parse(req); } catch (err) {
-          return { ok: false, error: "request must be an object or JSON object string", may_act: false, guest: true };
+          return { ok: false, mode: MODE, error: "request must be an object or JSON object string", may_act: false, guest: true };
         }
       }
       if (!req || typeof req !== "object") {
-        return { ok: false, error: "request must be an object", may_act: false, guest: true };
+        return { ok: false, mode: MODE, error: "request must be an object", may_act: false, guest: true };
       }
       const op = String(req.op || "").toLowerCase();
       if (op === "chat") return EXODUS.chat(req.message, { include_state: Boolean(req.include_state) });
@@ -372,7 +587,7 @@
       if (op === "reset") return EXODUS.reset();
       if (op === "batch") return EXODUS.batch(req.messages);
       if (op === "help") return EXODUS.help();
-      return { ok: false, error: "unknown op: " + (op || "(missing)"), hint: "try chat, recall, state, history, reset, batch, help", may_act: false, guest: true };
+      return { ok: false, mode: MODE, error: "unknown op: " + (op || "(missing)"), hint: "try chat, recall, state, history, reset, batch, help", may_act: false, guest: true };
     }
   };
 

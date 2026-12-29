@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'">
-  <meta name="description" content="Guest-only EXODUS chat: a minimal chat surface over an in-page EXODUS API with the A.C loop inside. No live data, no founder controls, no outside actions.">
+  <meta name="description" content="Guest-only EXODUS chat in chat mode: talk normally, test business moments, and call the in-page EXODUS API. No live data, no founder controls, no outside actions.">
   <title>EXODUS · chat (guest)</title>
   <link rel="stylesheet" href="./style.css">
   <script src="./ac_engine.js" defer></script>
@@ -40,7 +40,7 @@
           <div class="presence">
             <span class="presence-dot" aria-hidden="true"></span>
             <span class="presence-name">EXODUS</span>
-            <span class="presence-note">A.C inside · runs only in this page</span>
+            <span class="presence-note">chat mode · runs only in this page</span>
           </div>
           <span id="tick-counter" class="tick-counter" title="Guest session ticks">Tick 0 / 80</span>
         </div>
@@ -84,7 +84,7 @@
     <div class="api-body">
       <p class="api-lede">Open DevTools on this page and call <code>window.EXODUS</code>. Every call stays in this tab: no network, no storage, no live EXODUS data.</p>
       <div class="api-limits" aria-label="Guest limits">
-        <span>v0.1-guest</span><span>600 chars</span><span>80 ticks</span><span>may_act = false</span>
+        <span>v0.2-guest-chat</span><span>600 chars</span><span>80 ticks</span><span>may_act = false</span>
       </div>
 
       <section class="api-block" aria-labelledby="api-try-title">
@@ -96,6 +96,11 @@
         <div class="snippet">
           <div class="snippet-head"><span>Discover the surface</span><button class="copy-btn" type="button" data-copy-target="code-help">Copy</button></div>
           <pre><code id="code-help">EXODUS.help()</code></pre>
+        </div>
+
+        <div class="snippet">
+          <div class="snippet-head"><span>Say hi in chat mode (no tick)</span><button class="copy-btn" type="button" data-copy-target="code-hi">Copy</button></div>
+          <pre><code id="code-hi">EXODUS.chat("Hey EXODUS, how are you?")</code></pre>
         </div>
 
         <div class="snippet">
@@ -162,7 +167,8 @@ EXODUS.reset()</code></pre>
         <h3 id="api-limits-title">Guest limits</h3>
         <ul class="api-bullets">
           <li>Guest-only: no founder controls, no live EXODUS data, no accounts.</li>
-          <li>Deterministic in-page A.C tick; messages are trimmed to 600 characters.</li>
+          <li>Chat mode is deterministic and rule-based: casual chat replies stay conversational, while business moments tick the in-page A.C memory and trace. Messages are trimmed to 600 characters.</li>
+          <li>Casual chat and recall do not spend ticks; business moments are capped at 80 ticks per session.</li>
           <li>External asks (send, publish, pay, delete, contact, upload and similar) are recorded and blocked.</li>
           <li>No network requests, cookies, or browser storage. Refresh starts a fresh session.</li>
         </ul>
