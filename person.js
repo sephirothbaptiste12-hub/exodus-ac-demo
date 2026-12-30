@@ -40,7 +40,7 @@ async function post(path, body) {
   }
   throw lastErr || new Error("network error");
 }
-async function get(path) { const r = await fetch(path); return r.json(); }
+async function get(path) { const r = await fetch(path, { cache: "no-store" }); return r.json(); }
 function barRow(label, v, cls) {
   const pct = Math.max(0, Math.min(100, Math.round(v * 100)));
   return '<div class="kv"><span>' + label + '</span><b>' + Number(v).toFixed(2) + '</b></div><div class="bar ' + (cls || "") + '"><i style="width:' + pct + '%"></i></div>';
