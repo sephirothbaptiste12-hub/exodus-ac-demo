@@ -21,25 +21,30 @@ const STARTERS = [
 ];
 const WANT_NAMES = { nov: "curiosity", hunger: "hunger to do", comp: "getting better" };
 const VERTICAL_SLUGS = { 7: "moments", 9: "journal", 12: "experience", 13: "learning", 19: "playbooks", 25: "self", 31: "people", 41: "body-feeling", 45: "awareness" };
+const FUNNEL_BASE = "https://laptop-u2pr2988.tail944cd4.ts.net:8443/guest2";
+async function tryPost(base, path, body) {
+  const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify(body || {}) });
+  const raw = await r.text();
+  let j = null;
+  try { j = JSON.parse(raw); }
+  catch (parseErr) {
+    const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+    if (a >= 0 && b > a) j = JSON.parse(raw.slice(a, b + 1)); else throw new Error("bad reply shape (status " + r.status + ")");
+  }
+  if (!r.ok) { const err = new Error((j && j.error) || ("HTTP " + r.status)); err.status = r.status; err.retryable = !!(j && j.retry); throw err; }
+  return j;
+}
 async function post(path, body) {
+  const bases = [API_BASE];
+  if (API_BASE !== FUNNEL_BASE) bases.push(FUNNEL_BASE);
   let lastErr = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const r = await fetch(API_BASE + path, { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify(body || {}) });
-      const raw = await r.text();
-      let j = null;
-      try { j = JSON.parse(raw); }
-      catch (parseErr) {
-        // Tolerate a mangled/concatenated body: pull out the outermost JSON object.
-        const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
-        if (a >= 0 && b > a) j = JSON.parse(raw.slice(a, b + 1)); else throw parseErr;
-      }
-      if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
-      return j;
-    } catch (e) {
-      lastErr = e;
-      if (attempt === 0) { await new Promise(r2 => setTimeout(r2, 700)); continue; }
+  for (let round = 0; round < 2; round++) {
+    for (const base of bases) {
+      try { return await tryPost(base, path, body); }
+      catch (e) { lastErr = e; if (e && e.retryable) break; }
     }
+    if (lastErr && lastErr.retryable && round === 0) { await new Promise(r2 => setTimeout(r2, 1500)); continue; }
+    break;
   }
   throw lastErr || new Error("network error");
 }
@@ -132,7 +137,7 @@ async function send(text) {
       const limit = /tick limit|reached its/i.test(e.message || "");
       addMsg("bot", limit
         ? "This guest chat has had 100 moments - she is still here and still herself, we just keep new memories in short notes now. Say hello again or ask her anything."
-        : "That turn did not go through just now. Please send it again - she is listening.");
+        : "That turn did not go through. " + (e && e.message ? "(" + String(e.message).slice(0, 60) + ") " : "") + "Please try once more, or open the direct link: laptop-u2pr2988.tail944cd4.ts.net:8443/guest2");
       return;
     }
   }
