@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>EXODUS — one being, shown live</title>
+<style>
+:root{--bg:#070a12;--card:#0d1322;--line:#1f2b44;--ink:#eaf1fb;--dim:#8fa3c0;--acc:#7dd3fc;--good:#6ee7b7;--warn:#fbbf24;--bad:#f87171;--vio:#c4b5fd}
+*{box-sizing:border-box;margin:0}
+body{background:radial-gradient(1200px 600px at 50% -10%,#16233d 0%,var(--bg) 55%);color:var(--ink);font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif;min-height:100vh}
+header{padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid var(--line)}
+.brand{font-weight:800;font-size:20px;letter-spacing:.06em}
+.tag{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+.tag b{color:var(--acc)} .tag.warn b{color:var(--warn)}
+main{max-width:1240px;margin:0 auto;padding:14px;display:grid;grid-template-columns:300px 1fr 300px;gap:12px}
+@media(max-width:1000px){main{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+h2{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:10px}
+.orbwrap{display:flex;flex-direction:column;align-items:center;gap:8px}
+#orb{width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fde68a,#38bdf8 45%,#1e3a5f 78%);box-shadow:0 0 60px #38bdf855, inset 0 0 30px #ffffff22;transition:filter .8s, transform .8s}
+#innerline{text-align:center;font-size:13.5px;color:var(--ink);min-height:42px}
+.kv{display:flex;justify-content:space-between;font-size:12.5px;color:var(--dim);margin-top:4px}
+.kv b{color:var(--ink)}
+.bar{height:7px;background:#0a1120;border-radius:99px;overflow:hidden;margin:2px 0 7px}
+.bar i{display:block;height:100%;background:var(--acc);transition:width .6s}
+.bar.g i{background:var(--good)} .bar.w i{background:var(--warn)} .bar.v i{background:var(--vio)}
+.organs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.organ{border:1px solid var(--line);border-radius:12px;padding:9px;font-size:12px;background:#0a1120;transition:border-color .4s, box-shadow .4s}
+.organ.hot{border-color:var(--acc);box-shadow:0 0 14px #38bdf844}
+.organ .oname{font-weight:700;font-size:12.5px}
+.organ .oval{color:var(--dim)}
+#transcript{display:flex;flex-direction:column;gap:8px;min-height:260px;max-height:46vh;overflow:auto}
+.msg{max-width:90%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;font-size:14.5px}
+.msg.user{align-self:flex-end;background:#1d3a5f}
+.msg.bot{align-self:flex-start;background:#0b1626;border:1px solid var(--line)}
+.trace{font-size:11px;color:var(--dim);border-top:1px dashed var(--line);margin-top:7px;padding-top:5px}
+.trace .adv{color:var(--good)} .trace .blk{color:var(--bad)}
+form{display:flex;gap:8px;margin-top:10px}
+input[type=text]{flex:1;background:#0a1120;border:1px solid var(--line);border-radius:11px;color:var(--ink);padding:10px 12px;font-size:15px;min-width:0}
+button{background:#155e86;color:#fff;border:0;border-radius:11px;padding:9px 14px;font-size:14px;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--acc)}
+button.warnb{background:#7c2d12}
+.btnrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer}
+.chip:hover{color:var(--acc)}
+.addr{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--acc)}
+.rec{border:1px solid var(--line);border-radius:10px;padding:7px 9px;margin-bottom:6px;font-size:12px;background:#0a1120}
+.vgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.vcell{border:1px solid var(--line);border-radius:10px;padding:7px 4px;text-align:center;font-size:11px;color:var(--dim);background:#0a1120}
+.vcell b{display:block;font-size:14px;color:var(--ink)}
+.vcell.hot{border-color:var(--acc);color:var(--acc)}
+.depthpips{display:flex;gap:5px;align-items:center}
+.pip{width:26px;height:8px;border-radius:99px;background:#16233d}
+.pip.on{background:var(--acc)} .pip.on2{background:var(--good)}
+.foot{color:var(--dim);font-size:12px;max-width:1240px;margin:0 auto;padding:0 14px 18px}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">EXODUS</span>
+  <span class="tag"><b>one</b> being — same design live &amp; guest</span>
+  <span class="tag" id="modepill">guest · simulated</span>
+  <span class="tag warn"><b>may_act = false</b></span>
+  <span class="tag" id="enginepill">wording …</span>
+</header>
+<main>
+  <section class="card">
+    <h2>Her present moment</h2>
+    <div class="orbwrap">
+      <div id="orb"></div>
+      <div id="innerline">…</div>
+    </div>
+    <div class="kv"><span>valence</span><b id="p-val">…</b></div><div class="bar w"><i id="p-valbar" style="width:50%"></i></div>
+    <div class="kv"><span>arousal</span><b id="p-aro">…</b></div><div class="bar"><i id="p-arobar" style="width:30%"></i></div>
+    <h2 style="margin-top:12px">Wants — what pulls at her</h2>
+    <div id="p-wants"></div>
+    <h2 style="margin-top:4px">Habits — who she has become</h2>
+    <div id="p-habit"></div>
+    <div class="kv"><span>rooms · detects · rollbacks</span><b id="p-counts">…</b></div>
+    <div class="kv"><span>mesh learning · versions</span><b id="p-mesh">…</b></div>
+    <div class="btnrow">
+      <button class="ghost" id="btn-idle">Be idle a while</button>
+      <button class="ghost" id="btn-sleep">Sleep &amp; dream</button>
+      <button class="warnb" id="btn-flip">World changes</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Talk with her — her organs answer with her</h2>
+    <div id="transcript" role="log" aria-live="polite"></div>
+    <form id="composer">
+      <input id="inp" type="text" maxlength="600" placeholder="Tell her how your day was, or ask how she is…" autocomplete="off">
+      <button type="submit">Send</button>
+    </form>
+    <div class="btnrow" id="starters"></div>
+    <h2 style="margin-top:16px">Organs at work — live</h2>
+    <div class="organs">
+      <div class="organ" id="org-ac"><div class="oname">A.C · attention &amp; depth</div><div class="oval" id="org-ac-v">waiting…</div><div class="depthpips" id="depthpips"><span class="pip"></span><span class="pip"></span><span class="pip"></span><span class="pip"></span></div></div>
+      <div class="organ" id="org-critic"><div class="oname">Future-self critic</div><div class="oval" id="org-critic-v">—</div></div>
+      <div class="organ" id="org-drives"><div class="oname">Drives</div><div class="oval" id="org-drives-v">—</div></div>
+      <div class="organ" id="org-mesh"><div class="oname">Mesh · walls</div><div class="oval" id="org-mesh-v">—</div></div>
+    </div>
+    <div class="kv" style="margin-top:8px"><span>person advise</span><b id="adviseval">—</b></div>
+    <div class="kv"><span>she decided</span><b id="decidedval">—</b></div>
+  </section>
+
+  <aside>
+    <section class="card">
+      <h2>Memory — 48 verticals, living grid</h2>
+      <div class="vgrid" id="vgrid"></div>
+      <div class="kv"><span>records · summaries</span><b id="m-counts">…</b></div>
+      <form id="recallform" style="margin-top:8px">
+        <input id="recallq" type="text" maxlength="200" placeholder="ask her memory…">
+        <button type="submit" class="ghost">Recall</button>
+      </form>
+      <div id="recallout" style="margin-top:10px"></div>
+    </section>
+    <section class="card" style="margin-top:12px">
+      <h2>Her recent moments</h2>
+      <div id="turns" style="font-size:12px;color:var(--dim)">no moments yet — say hello</div>
+    </section>
+  </aside>
+</main>
+<p class="foot">EXODUS is one being across every surface: this page renders the same organs, memory and person whether the data is the live founder EXODUS or this simulated guest. Guest numbers are real math over simulated moments — labelled simulated, honestly. NVIDIA words the replies; her brain decides what she felt, wanted and remembered. No outside actions from here.</p>
+<script src="./person.js"></script>
+</body>
+</html>
