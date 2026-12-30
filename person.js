@@ -99,14 +99,23 @@ function addMsg(cls, text, trace) {
 }
 async function send(text) {
   addMsg("user", text);
-  try {
-    const j = await post("/api/turn", { session: SID, text: text, history: history.slice(-6) });
-    history.push({ role: "user", content: text }, { role: "assistant", content: j.reply });
-    $("enginepill").textContent = "wording: " + (j.engine === "nvidia" ? "NVIDIA live" : "local fallback");
-    addMsg("bot", j.reply, traceHtml(j.trace || {}));
-    if (j.trace) { renderTurn(j.trace); if (j.trace.state) renderState(j.trace.state); }
-  } catch (e) {
-    addMsg("bot", "She needs a moment — guest brain busy or session limit (" + e.message + ").");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const j = await post("/api/turn", { session: SID, text: text, history: history.slice(-8) });
+      history.push({ role: "user", content: text }, { role: "assistant", content: j.reply });
+      $("enginepill").textContent = "wording: " + (j.engine === "nvidia" ? "NVIDIA live" : "local fallback");
+      addMsg("bot", j.reply, traceHtml(j.trace || {}));
+      if (j.trace) { renderTurn(j.trace); if (j.trace.state) renderState(j.trace.state); }
+      return;
+    } catch (e) {
+      const busy = /busy|429|503|temporar/i.test(e.message || "");
+      if (busy && attempt === 0) { await new Promise(r => setTimeout(r, 1800)); continue; }
+      const limit = /tick limit|reached its/i.test(e.message || "");
+      addMsg("bot", limit
+        ? "This guest chat has had 100 moments - she is still here and still herself, we just keep new memories in short notes now. Say hello again or ask her anything."
+        : "That turn did not go through just now (" + e.message + "). Please send it again - she is listening.");
+      return;
+    }
   }
 }
 $("composer").addEventListener("submit", (e) => { e.preventDefault(); const v = $("inp").value.trim(); if (v) { $("inp").value = ""; send(v); } });
