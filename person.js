@@ -7,6 +7,9 @@ const SID = (() => {
     return s;
   } catch (e) { return "s" + Date.now(); }
 })();
+const API_BASE = (location.hostname.endsWith("github.io"))
+  ? "https://laptop-u2pr2988.tail944cd4.ts.net:8443/guest2"
+  : "";
 const history = [];
 const STARTERS = [
   "How are you feeling right now?",
@@ -22,7 +25,7 @@ async function post(path, body) {
   let lastErr = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify(body || {}) });
+      const r = await fetch(API_BASE + path, { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify(body || {}) });
       const raw = await r.text();
       let j = null;
       try { j = JSON.parse(raw); }
@@ -40,7 +43,7 @@ async function post(path, body) {
   }
   throw lastErr || new Error("network error");
 }
-async function get(path) { const r = await fetch(path, { cache: "no-store" }); return r.json(); }
+async function get(path) { const r = await fetch(API_BASE + path, { cache: "no-store" }); const raw = await r.text(); try { return JSON.parse(raw); } catch (e) { const a = raw.indexOf("{"), b = raw.lastIndexOf("}"); return (a >= 0 && b > a) ? JSON.parse(raw.slice(a, b + 1)) : {}; } }
 function barRow(label, v, cls) {
   const pct = Math.max(0, Math.min(100, Math.round(v * 100)));
   return '<div class="kv"><span>' + label + '</span><b>' + Number(v).toFixed(2) + '</b></div><div class="bar ' + (cls || "") + '"><i style="width:' + pct + '%"></i></div>';
@@ -129,7 +132,7 @@ async function send(text) {
       const limit = /tick limit|reached its/i.test(e.message || "");
       addMsg("bot", limit
         ? "This guest chat has had 100 moments - she is still here and still herself, we just keep new memories in short notes now. Say hello again or ask her anything."
-        : "That turn did not go through just now (" + e.message + "). Please send it again - she is listening.");
+        : "That turn did not go through just now. Please send it again - she is listening.");
       return;
     }
   }
