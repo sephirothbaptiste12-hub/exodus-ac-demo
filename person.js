@@ -19,10 +19,26 @@ const STARTERS = [
 const WANT_NAMES = { nov: "curiosity", hunger: "hunger to do", comp: "getting better" };
 const VERTICAL_SLUGS = { 7: "moments", 9: "journal", 12: "experience", 13: "learning", 19: "playbooks", 25: "self", 31: "people", 41: "body-feeling", 45: "awareness" };
 async function post(path, body) {
-  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
-  return j;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify(body || {}) });
+      const raw = await r.text();
+      let j = null;
+      try { j = JSON.parse(raw); }
+      catch (parseErr) {
+        // Tolerate a mangled/concatenated body: pull out the outermost JSON object.
+        const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+        if (a >= 0 && b > a) j = JSON.parse(raw.slice(a, b + 1)); else throw parseErr;
+      }
+      if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
+      return j;
+    } catch (e) {
+      lastErr = e;
+      if (attempt === 0) { await new Promise(r2 => setTimeout(r2, 700)); continue; }
+    }
+  }
+  throw lastErr || new Error("network error");
 }
 async function get(path) { const r = await fetch(path); return r.json(); }
 function barRow(label, v, cls) {
